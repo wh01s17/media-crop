@@ -31,5 +31,7 @@ ff "${video[@]}" -c:v libx265 -preset ultrafast -x265-params log-level=error -ta
   -c:a aac -shortest hevc.mp4
 ff -display_rotation 90 -i horizontal.mp4 -c copy rotado.mp4
 ff -i horizontal.mp4 -c copy -an sin-audio.mp4
+# Más de un minuto, para el aviso de Stories.
+ff -f lavfi -i "testsrc2=s=640x360:r=10:d=65" -f lavfi -i "sine=d=65" -c:a aac -c:v libx264 -preset ultrafast -pix_fmt yuv420p largo.mp4
 node ../dsd.mjs
 echo "Archivos de prueba en $(pwd)"
