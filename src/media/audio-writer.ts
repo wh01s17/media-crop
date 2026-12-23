@@ -25,6 +25,8 @@ export type WriterOptions = {
   /** Muestras previstas; decide si el WAV necesita RF64 y fija la duración del WV. */
   totalFrames: number;
   tags?: TrackTags;
+  /** Factor de volumen; 1 deja las muestras intactas. */
+  gain?: number;
 };
 
 export interface AudioWriter {
@@ -40,8 +42,27 @@ const PCM_CODECS = { 16: 'pcm-s16', 24: 'pcm-s24', float: 'pcm-f32' } as const;
 /** Entero de 16 o 32 bits, o flotante. FLAC deduce de aquí si escribe 16 o 24 bits. */
 const sampleFormat = (depth: BitDepth) => (depth === 16 ? 's16' : depth === 24 ? 's32' : 'f32');
 
-export const createAudioWriter = (sink: ByteSink, options: WriterOptions): Promise<AudioWriter> =>
-  options.format === 'wv' ? createWavpackWriter(sink, options) : createContainerWriter(sink, options);
+export async function createAudioWriter(sink: ByteSink, options: WriterOptions): Promise<AudioWriter> {
+  const create = options.format === 'wv' ? createWavpackWriter : createContainerWriter;
+  const writer = await create(sink, options);
+  const { gain = 1 } = options;
+  if (gain === 1) return writer;
+  return {
+    ...writer,
+    async add(sample) {
+      using scaled = scale(sample, gain);
+      await writer.add(scaled);
+    },
+  };
+}
+
+function scale(sample: AudioSample, gain: number) {
+  const { numberOfFrames, numberOfChannels, sampleRate, timestamp } = sample;
+  const data = new Float32Array(numberOfFrames * numberOfChannels);
+  sample.copyTo(data, { planeIndex: 0, format: 'f32' });
+  for (let i = 0; i < data.length; i++) data[i]! *= gain;
+  return new AudioSample({ data, format: 'f32', numberOfChannels, sampleRate, timestamp });
+}
 
 function containerTags({ disc, date, ...tags }: TrackTags): MetadataTags {
   const parsed = date ? new Date(date) : undefined;

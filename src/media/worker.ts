@@ -49,7 +49,7 @@ async function handle(
 ) {
   switch (request.type) {
     case 'open':
-      return open(request.file, onProgress, signal);
+      return open(request, onProgress, signal);
     case 'export':
       return exportJob(request, onProgress, signal);
     case 'split': {
@@ -66,11 +66,15 @@ async function handle(
   }
 }
 
-async function open(file: File, onProgress: (ratio: number) => void, signal: AbortSignal): Promise<OpenResult> {
+async function open(
+  { file, sampleRate }: Extract<Request, { type: 'open' }>,
+  onProgress: (ratio: number) => void,
+  signal: AbortSignal,
+): Promise<OpenResult> {
   current?.input.dispose();
   current = undefined;
   await clearTemp();
-  current = await openMedia(file, onProgress, signal);
+  current = await openMedia(file, { onProgress, signal, sampleRate });
   return { info: current.info, preview: current.preview };
 }
 

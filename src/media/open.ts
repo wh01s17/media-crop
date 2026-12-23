@@ -1,21 +1,57 @@
-import { ALL_FORMATS, AudioSample, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
 import type { BitDepth, MediaInfo, MediaWarning } from '../domain/types';
-import { createAudioWriter, type AudioWriter } from './audio-writer';
+import { decodeDsd, defaultDsdRate, dsdOutputRates, readDsdHeader, type DsdHeader } from './dsd';
+import { createDsdPool } from './dsd-pool';
 import { MediaError } from './errors';
-import { openSink } from './target';
-import { decodeWavpack, readWavpackHeader, type WavpackHeader } from './wavpack';
+import { pcmToWav } from './temp-wav';
+import { decodeWavpack, readWavpackHeader } from './wavpack';
 
 export type OpenedMedia = { input: Input; info: MediaInfo; preview?: File };
 
-type Progress = (ratio: number) => void;
+type OpenOptions = {
+  onProgress: (ratio: number) => void;
+  signal: AbortSignal;
+  /** Frecuencia de salida, solo para DSD. */
+  sampleRate?: number;
+};
 
-export async function openMedia(file: File, onProgress: Progress, signal: AbortSignal): Promise<OpenedMedia> {
+export async function openMedia(file: File, options: OpenOptions): Promise<OpenedMedia> {
+  const dsd = await readDsdHeader(file);
+  if (dsd) return openDsd(file, dsd, options);
+
   const wavpack = await readWavpackHeader(file);
   if (!wavpack) return probe(file, []);
-
-  const preview = await wavpackToWav(file, wavpack, onProgress, signal);
+  const { file: preview } = await pcmToWav(decodeWavpack(file), { ...options, bitDepth: wavpack.bitDepth });
   const media = await probe(preview, wavpack.warnings);
   return { ...media, info: { ...media.info, container: 'WavPack' }, preview };
+}
+
+async function openDsd(file: File, header: DsdHeader, options: OpenOptions): Promise<OpenedMedia> {
+  const rates = dsdOutputRates(header.rate);
+  const sampleRate = rates.find((rate) => rate === options.sampleRate) ?? defaultDsdRate(header.rate);
+  const totalFrames = Math.floor((header.bits * sampleRate) / header.rate);
+
+  const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
+  if (totalFrames * header.channels * 4 > quota - usage) throw new MediaError('DISK_FULL');
+
+  const pool = createDsdPool();
+  // En coma flotante: DSD puede superar el máximo de un WAV de enteros.
+  const { file: preview, peak } = await pcmToWav(decodeDsd(file, header, sampleRate, pool), {
+    ...options,
+    bitDepth: 'float',
+    totalFrames,
+  }).finally(pool.close);
+  const { input, info } = await probe(preview, ['DSD_CONVERTED']);
+  return {
+    input,
+    preview,
+    info: {
+      ...info,
+      container: header.container,
+      dsd: { rate: header.rate, outputRates: rates },
+      audio: info.audio && { ...info.audio, bitDepth: 24, gain: peak > 1 ? 1 / peak : 1 },
+    },
+  };
 }
 
 async function probe(file: File, warnings: MediaWarning[]): Promise<OpenedMedia> {
@@ -45,6 +81,7 @@ async function probe(file: File, warnings: MediaWarning[]): Promise<OpenedMedia>
         canDecode: await audio.canDecode(),
         sampleRate: await audio.getSampleRate(),
         channels: await audio.getNumberOfChannels(),
+        gain: 1,
         ...(await sampleDepth(audio, codec)),
       };
       if (codec?.startsWith('pcm-s32')) warnings.push('INT32_REDUCED');
@@ -71,45 +108,4 @@ async function sampleDepth(track: InputAudioTrack, codec: string | null) {
   } else if (codec?.startsWith('pcm-f')) bitDepth = 'float';
   else if (codec && /^pcm-s(24|32)/.test(codec)) bitDepth = 24;
   return { bitDepth, lossless: codec === 'flac' || !!codec?.startsWith('pcm-') };
-}
-
-/** Mediabunny y `<audio>` no leen WavPack: se trabaja sobre un WAV temporal en OPFS. */
-async function wavpackToWav(file: File, { bitDepth }: WavpackHeader, onProgress: Progress, signal: AbortSignal) {
-  const sink = await openSink({ type: 'opfs' });
-  let writer: AudioWriter | undefined;
-  try {
-    let frames = 0;
-    for await (const { channelData, sampleRate, ratio } of decodeWavpack(file)) {
-      signal.throwIfAborted();
-      const channels = channelData.length;
-      const length = channelData[0]!.length;
-      // El primer bloque permite estimar el total y saber si hará falta RF64.
-      writer ??= await createAudioWriter(sink, {
-        format: 'wav',
-        sampleRate,
-        channels,
-        bitDepth,
-        totalFrames: Math.ceil((length / ratio) * 1.5),
-      });
-      const data = new Float32Array(length * channels);
-      channelData.forEach((plane, channel) => data.set(plane, channel * length));
-      using sample = new AudioSample({
-        data,
-        format: 'f32-planar',
-        numberOfChannels: channels,
-        sampleRate,
-        timestamp: frames / sampleRate,
-      });
-      await writer.add(sample);
-      frames += length;
-      onProgress(ratio);
-    }
-    if (!writer) throw new MediaError('UNSUPPORTED_FILE');
-    await writer.finish();
-    return (await sink.close()) as File;
-  } catch (error) {
-    await writer?.cancel().catch(() => {});
-    await sink.abort();
-    throw error;
-  }
 }

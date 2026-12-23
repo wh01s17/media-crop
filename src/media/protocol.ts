@@ -8,7 +8,7 @@ export type Destination =
   | { type: 'file'; handle: FileSystemFileHandle };
 
 export type Request =
-  | { type: 'open'; id: number; file: File }
+  | { type: 'open'; id: number; file: File; sampleRate?: number }
   | { type: 'peaks'; id: number }
   | { type: 'export'; id: number; job: ExportJob; destination: Destination }
   /** Sin carpeta de destino se devuelve un ZIP. */

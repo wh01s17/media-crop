@@ -74,7 +74,11 @@ export type MediaInfo = {
     channels: number;
     bitDepth: BitDepth;
     lossless: boolean;
+    /** Volumen al exportar; menor que 1 si el original supera el máximo de PCM. */
+    gain: number;
   };
+  /** Solo si el original es DSD. */
+  dsd?: { rate: number; outputRates: number[] };
   warnings: MediaWarning[];
 };
 

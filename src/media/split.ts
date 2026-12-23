@@ -20,7 +20,7 @@ async function* splitTracks(
   if (!source || !info.audio) throw new MediaError('NO_AUDIO_TRACK');
   if (!info.audio.canDecode) throw new MediaError('UNSUPPORTED_CODEC', info.audio.codec ?? '');
 
-  const { sampleRate, channels, bitDepth } = info.audio;
+  const { sampleRate, channels, bitDepth, gain } = info.audio;
   const begin = job.tracks[0]!.startSample;
   const finish = job.tracks.at(-1)!.endSample;
   const samples = new AudioSampleSink(source).samples(begin / sampleRate, finish / sampleRate);
@@ -38,6 +38,7 @@ async function* splitTracks(
           sampleRate,
           channels,
           bitDepth,
+          gain,
           bitrate: job.bitrate,
           totalFrames: endSample - startSample,
           tags: track.tags,

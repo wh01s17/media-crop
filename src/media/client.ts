@@ -33,8 +33,8 @@ class MediaClient {
     };
   }
 
-  open(file: File, options?: Options) {
-    return this.send((id) => ({ type: 'open', id, file }), options) as Promise<OpenResult>;
+  open(file: File, sampleRate?: number, options?: Options) {
+    return this.send((id) => ({ type: 'open', id, file, sampleRate }), options) as Promise<OpenResult>;
   }
 
   peaks(onPeaks: (chunk: PeaksChunk) => void, signal: AbortSignal) {

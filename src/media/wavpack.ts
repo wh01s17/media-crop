@@ -1,5 +1,6 @@
 import type { BitDepth, MediaWarning, TrackTags } from '../domain/types';
 import { MediaError } from './errors';
+import type { PcmChunk } from './temp-wav';
 
 const CHUNK_BYTES = 1 << 20;
 const HEADER_BYTES = 32;
@@ -77,8 +78,6 @@ async function* readBlocks(file: Blob): AsyncGenerator<BlockGroup> {
     rest = data.slice(groupStart);
   }
 }
-export type PcmChunk = { channelData: Float32Array[]; sampleRate: number; ratio: number };
-
 /** Decodifica por bloques, sin cargar el archivo completo. */
 export async function* decodeWavpack(file: Blob): AsyncGenerator<PcmChunk> {
   const { decoder } = await import('@audio/decode-wavpack');

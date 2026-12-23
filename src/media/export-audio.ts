@@ -18,13 +18,14 @@ export async function exportAudio(
   if (!track || !info.audio) throw new MediaError('NO_AUDIO_TRACK');
   if (!info.audio.canDecode) throw new MediaError('UNSUPPORTED_CODEC', info.audio.codec ?? '');
 
-  const { sampleRate, channels, bitDepth } = info.audio;
+  const { sampleRate, channels, bitDepth, gain } = info.audio;
   const { start, end } = trimToFrames(job.trim, sampleRate);
   const writer = await createAudioWriter(sink, {
     format: job.format,
     sampleRate,
     channels,
     bitDepth,
+    gain,
     bitrate: job.bitrate,
     totalFrames: end - start,
   });
