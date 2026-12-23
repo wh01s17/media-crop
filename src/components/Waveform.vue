@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, ZoomIn, ZoomOut } from '@lucide/vue';
+import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, Scissors, ZoomIn, ZoomOut } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { formatTime } from '../domain/time';
@@ -142,6 +142,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section aria-label="Línea de tiempo" class="flex flex-col gap-3">
+    <h3 class="label">Línea de tiempo</h3>
     <div class="px-3.5">
       <div
         ref="strip"
@@ -179,7 +180,12 @@ onBeforeUnmount(() => {
               @pointerdown.stop="onPointerDown($event, index)"
               @keydown="onCutKey($event, index)"
             >
-              <span class="h-full w-1 rounded-full bg-primary" />
+              <span class="h-full w-0.5 bg-primary" />
+              <span
+                class="absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground"
+              >
+                <Scissors class="size-3.5" aria-hidden="true" />
+              </span>
             </div>
           </template>
         </template>

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import { addCut, cutsEvery, moveCut, PART_LENGTHS, partFileNames, splitAt } from '../domain/parts';
+import { addCutNear, cutsEvery, moveCut, PART_LENGTHS, partFileNames, splitAt } from '../domain/parts';
 import type { AudioMix } from '../domain/types';
 import { mediaClient } from '../media/client';
 import { useFolder } from './folder';
@@ -38,17 +38,20 @@ export const useParts = defineStore('parts', () => {
     { flush: 'sync' },
   );
 
-  /** Al pasar a libre se parte de los cortes que ya se veían, para retocarlos. */
+  /** Al pasar a libre se retocan los cortes que ya se veían; si no hay, empieza con uno en el medio. */
   function setMode(next: string) {
-    if (next === 'free' && cuts.value.length > 0) freeCuts.value = cuts.value;
+    const current = cuts.value;
     mode.value = next;
+    if (next !== 'free') return;
+    if (current.length > 0) freeCuts.value = current;
+    else if (cuts.value.length === 0) freeCuts.value = addCutNear([], project.start, project.trim);
   }
 
   function divideEvery(seconds: number) {
     every.value = Math.max(1, seconds);
     freeCuts.value = cutsEvery(project.trim, every.value);
   }
-  const add = (time: number) => (freeCuts.value = addCut(cuts.value, time, project.trim));
+  const add = (time: number) => (freeCuts.value = addCutNear(cuts.value, time, project.trim));
   const move = (index: number, time: number) => (freeCuts.value = moveCut(cuts.value, index, time, project.trim));
   const remove = (index: number) => (freeCuts.value = cuts.value.filter((_, i) => i !== index));
 

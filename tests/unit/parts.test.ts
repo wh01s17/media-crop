@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCut, cutsEvery, moveCut, PART_LENGTHS, partFileNames, partJob, splitAt } from '../../src/domain/parts';
+import { addCut, addCutNear, cutsEvery, moveCut, PART_LENGTHS, partFileNames, partJob, splitAt } from '../../src/domain/parts';
 import { PRESETS } from '../../src/domain/presets';
 import type { VideoJob } from '../../src/domain/types';
 
@@ -25,6 +25,13 @@ describe('dividir en partes', () => {
     expect(moveCut([20, 50], 0, 80, trim)[0]).toBeCloseTo(49.9);
     expect(moveCut([20, 50], 1, 999, trim)[1]).toBeCloseTo(269.9);
     expect(splitAt({ start: 30, end: 60 }, [20, 50])).toEqual([{ start: 30, end: 50 }, { start: 50, end: 60 }]);
+  });
+
+  it('siempre encuentra dónde añadir un corte', () => {
+    const short = { start: 1.699, end: 3.803 };
+    expect(addCutNear([], 0, short)).toEqual([expect.closeTo(2.751)]);
+    expect(addCutNear([], 2, short)).toEqual([2]);
+    expect(addCutNear([100], 100, trim)).toEqual([100, 185]);
   });
 
   it('cada parte lleva su trozo de los audios añadidos', () => {

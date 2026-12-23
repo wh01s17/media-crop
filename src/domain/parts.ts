@@ -31,6 +31,16 @@ export function addCut(cuts: number[], time: number, { start, end }: Trim): numb
   return [...cuts, time].sort((a, b) => a - b);
 }
 
+/** Corta en ese instante o, si ahí no cabe un corte, por la mitad de la parte más larga. */
+export function addCutNear(cuts: number[], time: number, trim: Trim): number[] {
+  const added = addCut(cuts, time, trim);
+  if (added !== cuts) return added;
+  const longest = splitAt(trim, cuts).reduce((best, part) =>
+    part.end - part.start > best.end - best.start + 1e-6 ? part : best,
+  );
+  return addCut(cuts, (longest.start + longest.end) / 2, trim);
+}
+
 /** Mueve un corte sin pasar de los vecinos. */
 export function moveCut(cuts: number[], index: number, time: number, { start, end }: Trim): number[] {
   const low = (cuts[index - 1] ?? start) + MIN_PART;

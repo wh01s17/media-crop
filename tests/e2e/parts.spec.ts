@@ -51,8 +51,10 @@ test('corte libre: se añaden, mueven y quitan cortes, y la música sigue entre 
   await page.getByRole('group', { name: 'Audio del video' }).getByRole('checkbox').uncheck();
 
   await page.getByRole('radio', { name: 'Corte libre' }).check({ force: true });
-  await expect(page.getByRole('button', { name: 'Exportar', exact: true })).toBeVisible();
-  const every = page.getByLabel('O cortar cada');
+  // Empieza con un corte en el medio, listo para arrastrar.
+  await expect(page.getByRole('slider', { name: 'Corte 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exportar 2 partes' })).toBeVisible();
+  const every = page.getByLabel('Cortar cada');
   await every.fill('2');
   await every.press('Enter');
   const parts = page.getByRole('list', { name: 'Partes' }).getByRole('listitem');
@@ -69,9 +71,11 @@ test('corte libre: se añaden, mueven y quitan cortes, y la música sigue entre 
   await page.mouse.up();
   await expect.poll(async () => Number(await cut.getAttribute('aria-valuenow'))).toBeCloseTo(3, 1);
 
-  // En el cabezal, que está en 0, no cabe un corte; en 4,5 sí.
-  const add = page.getByRole('button', { name: 'Cortar en el cabezal' });
+  // Con el cabezal en 0, donde no cabe, corta por la mitad de la parte más larga.
+  const add = page.getByRole('button', { name: 'Añadir un corte' });
   await add.click();
+  await expect(parts).toHaveCount(3);
+  await page.getByRole('button', { name: 'Quitar el corte entre las partes 1 y 2' }).click();
   await expect(parts).toHaveCount(2);
   await page.mouse.click(strip.x + strip.width * 0.75, strip.y + 20);
   await add.click();
@@ -95,8 +99,8 @@ test('escuchar una parte se detiene en su final, y se guarda en una carpeta', as
   await openFile(page, 'horizontal.mp4');
   await page.getByLabel('Fin', { exact: true }).fill('2');
   await page.getByRole('radio', { name: 'Corte libre' }).check({ force: true });
-  await page.getByLabel('O cortar cada').fill('1');
-  await page.getByLabel('O cortar cada').press('Enter');
+  await page.getByLabel('Cortar cada').fill('1');
+  await page.getByLabel('Cortar cada').press('Enter');
   await page.getByRole('button', { name: 'Escuchar la parte 1' }).click();
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Escuchar el corte' })).toBeVisible();

@@ -44,16 +44,19 @@ const OPTIONS = [
     <div v-if="parts.isFree" class="flex flex-wrap items-end gap-4">
       <button type="button" class="button" @click="parts.add(player.time)">
         <Scissors aria-hidden="true" />
-        Cortar en el cabezal
+        Añadir un corte
       </button>
       <TimeField
-        label="O cortar cada"
+        label="Cortar cada"
         :value="parts.every"
         :max="project.info!.duration"
         @change="parts.divideEvery"
       />
-      <p class="flex min-h-9 items-center text-muted-foreground">Arrastra los cortes en la línea de tiempo.</p>
     </div>
+    <p v-if="parts.isFree" class="text-muted-foreground">
+      Mueve los cortes arrastrando sus líneas blancas en la línea de tiempo de arriba. Cada corte nuevo se pone en la
+      línea roja o, si está fuera del tramo, en el medio de la parte más larga.
+    </p>
 
     <ol v-if="parts.active" class="relative flex max-h-60 flex-wrap gap-2 overflow-y-auto" aria-label="Partes">
       <li v-for="(part, index) in parts.parts" :key="index" class="flex items-center rounded-md border">
