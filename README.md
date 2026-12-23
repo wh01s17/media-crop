@@ -2,11 +2,12 @@
 
 App web para recortar video y audio. Todo se procesa en tu navegador: los archivos no se suben a ningún servidor.
 
-> **En desarrollo.** El audio y el recorte de video funcionan; falta el modo con fondo difuminado.
+> **En desarrollo.** El editor está completo; falta publicarlo.
 
 ## Qué hace hoy
 
-- **Video:** mueve un marco sobre la imagen y exporta a MP4 (H.264 y AAC) con el tamaño de Stories, Reels, TikTok, Shorts, 4:5, 1:1 o 16:9, en proporciones clásicas (4:3, 3:2, 2.39:1, 21:9...) o libre. Avisa si el corte supera la duración de cada red.
+- **Video:** mueve un marco sobre la imagen y exporta a MP4 (H.264 y AAC) con el tamaño de Stories, Reels, TikTok, Shorts, 4:5, 1:1 o 16:9, en proporciones clásicas (4:3, 3:2, 2.39:1, 21:9...) o libre. También puedes ver el video entero sobre un fondo difuminado. Avisa si el corte supera la duración de cada red.
+- **División en partes:** separa un video largo según lo que admite cada red (Stories, estado de WhatsApp, X, Reels, Shorts o TikTok) o con cortes libres en la línea de tiempo. Uno de 4:30 da 5 historias.
 - **Audio del video:** añade música u otros audios, elige qué pistas del original suenan, y ajusta el volumen. Cada audio añadido tiene su onda en la línea de tiempo: arrástralo para moverlo, recórtalo por los extremos y elige qué parte suena. Se exportan mezclados o en pistas separadas.
 - **Audio:** elige inicio y fin sobre la forma de onda, escucha el corte y exporta a FLAC, WV (WavPack), WAV, MP3 o M4A.
 - **División por CUE:** separa un álbum en pistas con su `.cue`, con nombres y etiquetas. Si el álbum tiene varios audios o varios `.cue`, elígelos o arrástralos todos a la vez. Las guarda en una carpeta o en un ZIP.
@@ -16,7 +17,7 @@ App web para recortar video y audio. Todo se procesa en tu navegador: los archiv
 
 ## Qué falta
 
-- Video completo sobre fondo difuminado.
+- Publicación en Vercel, revisión de accesibilidad y licencias de terceros.
 
 El detalle de cada fase está en [plan.md](plan.md).
 

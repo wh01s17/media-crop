@@ -9,11 +9,11 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 | Campo | Valor |
 |---|---|
 | Última actualización | 2026-12-23 |
-| Fase en curso | Fase 5, sin empezar. Fases 0 a 4 completadas |
-| Código | Editor de audio completo, con forma de onda, guardado directo, división por CUE y apertura de DSD. Video con marco de recorte y formatos de redes: falta el modo ajustar |
+| Fase en curso | Fase 6, sin empezar. Fases 0 a 5 completadas |
+| Código | Editor de audio completo, con forma de onda, guardado directo, división por CUE y apertura de DSD. Video con marco de recorte o fondo difuminado, formatos de redes y clásicos, mezcla de audios y división en partes |
 | Git | Repositorio público en GitHub. Cada commit va seguido de push |
 | Comandos | `pnpm dev`, `pnpm fixtures` (una vez, crea los archivos de prueba), `pnpm test`, `pnpm build` |
-| Siguiente paso | Primera tarea pendiente de la fase 5 (sección 11) |
+| Siguiente paso | Primera tarea pendiente de la fase 6 (sección 11) |
 
 **Al terminar una sesión de trabajo**, actualiza esta tabla, marca las casillas de la sección 11 y anota en la sección 13 cualquier decisión nueva.
 
@@ -23,6 +23,7 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 - Abrir un archivo local de video o audio, con selector o arrastrando.
 - **Video:** elegir inicio y fin, y reencuadrar a 9:16, 4:5, 1:1, 16:9, proporciones clásicas o proporción libre.
 - **Audio del video:** elegir entre sus pistas, añadir archivos externos, ajustar volumen y entrada, y exportar mezclado o en pistas separadas.
+- **División de un video en partes:** por la duración máxima de una red o con cortes libres.
 - **Dos modos de encuadre:** *recortar* (marco que se mueve sobre la imagen) y *ajustar* (video completo con fondo difuminado).
 - **Audio:** elegir inicio y fin libremente sobre la forma de onda.
 - **División por CUE:** separar un audio (FLAC, WAV, WV, MP3, M4A, DSF o DFF) en pistas según un archivo `.cue`, con nombres y etiquetas. El CUE puede nombrar **uno o varios audios**.
@@ -169,17 +170,14 @@ type Trim = { start: number; end: number };              // segundos
 // Normalizado de 0 a 1 sobre la imagen ya rotada, tal como se ve
 type CropRect = { x: number; y: number; width: number; height: number };
 
-type Framing =
-  | { mode: 'crop'; rect: CropRect }
-  | { mode: 'fit'; background: 'blur' };
-
 type VideoJob = {
   kind: 'video';
   trim: Trim;
-  framing: Framing;
+  crop?: CropRect;                                       // sin valor, video entero sobre fondo difuminado
   size: { width: number; height: number };               // siempre pares
   videoBitrate: number;
-  audioBitrate: number;
+  audioBitrate: number;                                  // de cada pista
+  mix?: { lanes: MixLane[]; separate: boolean };          // sin valor, el audio original
 };
 
 type AudioJob = {
@@ -346,13 +344,19 @@ const conversion = await Conversion.init({
 ```
 
 - `crop` va en píxeles sobre la imagen ya rotada; se aplica después de rotar y antes de redimensionar. Coincide con `CropRect` multiplicado por `getDisplayWidth()` y `getDisplayHeight()`.
-- **Modo ajustar:** usar `video.process` con un `OffscreenCanvas`, e indicar `processedWidth` y `processedHeight`. Para difuminar, reducir la imagen a un lienzo muy pequeño y ampliarla; no usar `ctx.filter`, cuyo soporte en Safari es dudoso.
+- **Modo ajustar:** `job.crop` va vacío y `video.process` dibuja en un `OffscreenCanvas`, con `processedWidth` y `processedHeight`. El dibujo está en `src/media/blurred-fit.ts` y lo comparten la exportación y la vista previa (`FitPreview.vue`). Difumina reduciendo y ampliando por pasos; no usa `ctx.filter`, cuyo soporte en Safari es dudoso. Las reducciones tienen tamaño fijo: si dependieran del lienzo, la vista previa saldría más borrosa que el resultado. En los formatos sin tamaño fijo, `fitSize` elige el lienzo; en libre no se ofrece.
 - **Metadatos:** `tags: {}` evita copiar los metadatos descriptivos del original. Solo se aplica a video; las pistas de un CUE sí llevan etiquetas.
 - **Antes de ejecutar:** revisar `conversion.isValid` y `discardedTracks`. Si se descarta el audio o el video sin que el usuario lo pidiera, avisar.
 - **Fin real:** la exportación termina cuando se resuelve `execute()`, no cuando el progreso llega a 1.
 - **Cancelar:** `conversion.cancel()`; `execute()` lanzará `ConversionCanceledError`, que no es un fallo.
 - **Bitrate por defecto:** 8 Mbps de video y 128 kbps de audio en 1080p, unos 60 MB por minuto.
 - **Tamaño:** se exporta siempre al tamaño del formato elegido. Si el recorte tiene menos píxeles, se avisa de la pérdida de nitidez.
+
+### Dividir un video en partes
+- Las duraciones están en `src/config/part-lengths.json`, con su fuente oficial. Es una elección aparte del formato de imagen: se puede exportar en 1:1 y dividir cada 90 s.
+- El modo libre guarda los cortes en segundos del video (`src/stores/parts.ts`). Se crean cada N segundos o en el cabezal, y se mueven en la línea de tiempo. Al pasar de una red a libre se conservan los cortes.
+- `partJob` (`src/domain/parts.ts`) adapta el trabajo de video a cada parte, incluida la posición de los audios añadidos. `export-parts.ts` los exporta de uno en uno.
+- Guardar varios archivos, en carpeta o en ZIP, es común con las pistas de un CUE: `src/media/save-many.ts` y `src/stores/folder.ts`.
 
 ### Audio del video y mezcla
 - La lista de audios está en `src/stores/mix.ts`. Contiene las pistas del propio video (al abrir solo está activa la principal) y los archivos añadidos, con volumen de 0 a 100 %, segundo **del video** en que entran (`at`) y parte del audio que suena (`from` a `to`). `toMixLane` lo pasa a segundos del corte al exportar.
@@ -395,7 +399,8 @@ Tamaño estimado en bytes: `duración × (bitrate de video + bitrate de audio) /
 **Reglas comunes:**
 - `showSaveFilePicker()` y `showDirectoryPicker()` exigen un clic del usuario: llamarlos al principio del manejador, antes de cualquier `await`.
 - Al cancelar o fallar, abortar la escritura para no dejar un archivo incompleto.
-- Con OPFS, comprobar antes el espacio con `navigator.storage.estimate()` y borrar restos al iniciar la app.
+- Con OPFS, `ensureSpace` comprueba antes el espacio.
+- Cada pestaña guarda sus temporales en `temp/<sesión>` y retiene un Web Lock con ese nombre. Al iniciar se borran solo las carpetas sin bloqueo, para no quitar los de otra pestaña abierta. El último resultado se conserva hasta el siguiente, para poder descargarlo.
 
 ## 8. Formatos de salida
 
@@ -513,11 +518,13 @@ Cada fase termina cuando se cumplen todos sus criterios.
 **Criterio:** lo exportado coincide con el marco mostrado, también en videos de móvil con rotación.
 
 ### Fase 5: modo ajustar y archivos grandes
-- [ ] Modo ajustar con fondo difuminado, con vista previa equivalente al resultado.
-- [ ] Los tres destinos de la sección 7, incluida la limpieza de OPFS (comparte código con la de WV).
-- [ ] Mensajes claros para cada código de error.
+- [x] Modo ajustar con fondo difuminado, con vista previa equivalente al resultado.
+- [x] Los tres destinos de la sección 7, incluida la limpieza de OPFS (comparte código con la de WV).
+- [x] Mensajes claros para cada código de error.
 
 **Criterio:** sacar un clip de 60 s de un archivo de más de 4 GB sin que la memoria crezca con el tamaño del archivo, en Chrome y en Firefox (si este codifica H.264).
+
+**Resultado (2026-12-23):** clip de 60 s con fondo difuminado de un video de 4,7 GB y 100 Mbps. Pico de memoria de todo el navegador: Chrome, 1185 MB (1205 MB con un video de 1 GB); Firefox, 1436 MB. Se abre en unos 0,2 s. Después se optimizó el difuminado: 5 s de video pasaron de 15,5 a 4,8 s, frente a 3,6 s recortando.
 
 ### Fase 6: publicación
 - [ ] `vercel.json` con las cabeceras, probado en un despliegue de vista previa.
@@ -570,6 +577,8 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | Formatos clásicos junto a los de redes, sin tamaño fijo | Petición del usuario; así no se amplía la imagen |
 | 2026-12-23 | Audio externo y varias pistas en el video, mezcladas o separadas | Petición del usuario |
 | 2026-12-23 | Los audios añadidos se editan en la línea de tiempo, con onda y arrastre | Petición del usuario; los campos numéricos quedan para ajustar con precisión |
+| 2026-12-23 | Dividir un video según la duración de cada red o con cortes libres | Petición del usuario: 4:30 debe dar 5 historias |
+| 2026-12-23 | Temporales por pestaña, protegidos con Web Locks | Abrir un archivo borraba los de otra pestaña abierta |
 
 ## 14. Referencias
 
