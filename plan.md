@@ -397,6 +397,7 @@ Viven en `src/config/presets.json`, nunca escritos dentro de los componentes.
 | `feed` | Publicación vertical | 4:5 | 1080×1350 | ninguno |
 | `square` | Publicación cuadrada | 1:1 | 1080×1080 | ninguno |
 | `landscape` | YouTube, horizontal | 16:9 | 1920×1080 | ninguno |
+| `wide`, `tv`, `photo`, `cinema`, `scope`, `ultrawide`, `portrait43`, `portrait32` | Clásicos | 16:9, 4:3, 3:2, 1.85:1, 2.39:1, 21:9, 3:4 y 2:3 | tamaño del recorte, redondeado a par | ninguno |
 | `free` | Libre | libre | tamaño del recorte, redondeado a par | ninguno |
 
 Los avisos salen de la ayuda oficial de cada red, consultada el 2026-12-23. Cada entrada con límite guarda `source` y `verifiedAt`. Matices:
@@ -405,6 +406,7 @@ Los avisos salen de la ayuda oficial de cada red, consultada el 2026-12-23. Cada
 
 **Marco de recorte** (`CropOverlay.vue`, geometría en `domain/crop.ts`):
 - Al elegir formato se coloca el mayor marco centrado. Se mueve y se redimensiona arrastrando, con flechas, tocando fuera del marco o con los botones de ampliar, reducir y centrar.
+- Los formatos se muestran en dos grupos: redes sociales, con tamaño fijo, y clásicos, que solo fijan la proporción (`ratio`) y nunca amplían la imagen.
 - En libre empieza en la imagen completa y se exporta sin reescalar, en píxeles pares.
 - El bitrate es proporcional a los píxeles: 8 Mbps a 1080×1920, entre 1 y 40.
 
