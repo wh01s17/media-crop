@@ -12,6 +12,8 @@ const frame = (page: Page) =>
   });
 
 async function drag(page: Page, name: string, dx: number, dy: number) {
+  // Al elegir un formato la página puede haberse desplazado.
+  await page.evaluate(() => scrollTo(0, 0));
   const box = (await page.getByRole('button', { name }).boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
@@ -105,6 +107,7 @@ test('el marco se maneja con teclado, toques y botones', async ({ page }) => {
   await page.getByRole('button', { name: 'Reducir el marco' }).click();
   expect((await frame(page)).height).toBeCloseTo(0.855);
 
+  await page.evaluate(() => scrollTo(0, 0));
   const video = (await page.locator('video').boundingBox())!;
   await page.mouse.click(video.x + 5, video.y + video.height / 2);
   expect((await frame(page)).x).toBe(0);
@@ -127,4 +130,18 @@ test('en móvil el video cabe y el marco no desborda la página', async ({ page 
   await openFile(page, 'horizontal.mp4');
   await expect(page.getByTestId('crop')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('un formato clásico mantiene la proporción y no amplía la imagen', async ({ page }, info) => {
+  await openFile(page, 'horizontal.mp4');
+  await page.getByRole('radio', { name: '4:3' }).check({ force: true });
+  const output = page.getByTestId('output-size');
+  await expect(output).toHaveText('Se exporta a 1440×1080');
+  await drag(page, 'Esquina inferior derecha', -80, -60);
+  const { width, height } = await frame(page);
+  expect((width * 1920) / (height * 1080)).toBeCloseTo(4 / 3, 3);
+  await expect(output).not.toContainText('nitidez');
+  const [, w, h] = /(\d+)×(\d+)/.exec((await output.textContent())!)!.map(Number);
+  const { streams } = probe(await exportVideo(page, info));
+  expect([streams[0]!.width, streams[0]!.height]).toEqual([w, h]);
 });
