@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ChevronDown, Disc3, Download, Play, X } from '@lucide/vue';
 import { computed, useTemplateRef, watch } from 'vue';
-import { CUE_ENCODINGS, type PlannedTrack } from '../domain/cue';
+import { CUE_ENCODINGS, type AlbumTrack } from '../domain/cue';
 import { formatTime } from '../domain/time';
+import { warningMessages } from '../messages';
 import { useCue } from '../stores/cue';
 import { useProject } from '../stores/project';
 
@@ -15,9 +16,26 @@ const all = computed({
   set: (value) => cue.tracks.forEach((track) => (track.selected = value)),
 });
 const some = computed(() => cue.selected.length > 0 && !all.value);
-const lossy = computed(() => !project.info?.audio?.lossless);
-const length = ({ startSample, endSample }: PlannedTrack) =>
-  formatTime((endSample - startSample) / project.info!.audio!.sampleRate, 0);
+const infos = computed(() => cue.sources.flatMap((source) => source?.info ?? []));
+const lossy = computed(() => infos.value.some(({ audio }) => !audio?.lossless));
+/** Avisos de los demás audios; los del abierto ya se ven arriba. */
+const warnings = computed(() =>
+  [...new Set(infos.value.flatMap((info) => info.warnings))].filter((name) => !project.info?.warnings.includes(name)),
+);
+const severalDsd = computed(() => infos.value.filter(({ dsd }) => dsd).length > 1);
+/** Con una pista por archivo, repetir el nombre en cada fila no aporta nada. */
+const showFiles = computed(() => cue.isMultiple && !!cue.sheet?.files.some(({ tracks }) => tracks.length > 1));
+const isFirstOfFile = (index: number) => cue.tracks[index - 1]?.fileIndex !== cue.tracks[index]?.fileIndex;
+const length = ({ fileIndex, startSample, endSample }: AlbumTrack) =>
+  formatTime((endSample - startSample) / cue.sources[fileIndex]!.info.audio!.sampleRate, 0);
+
+function onAudio(event: Event, index?: number) {
+  const input = event.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = '';
+  if (files.length > 0) void cue.addAudio(files, index);
+}
+const AUDIO_TYPES = 'audio/*,.flac,.wv,.dsf,.dff';
 
 watch(
   () => cue.conflicts.length,
@@ -50,6 +68,58 @@ watch(
       <p v-if="lossy" class="rounded-lg border px-4 py-3">
         El original tiene compresión con pérdida. Las pistas se vuelven a codificar y pueden perder algo de calidad.
       </p>
+
+      <p v-for="warning in warnings" :key="warning" class="rounded-lg border px-4 py-3">
+        {{ warningMessages[warning] }}
+      </p>
+      <p v-if="severalDsd" class="rounded-lg border px-4 py-3">
+        Si algún archivo supera el volumen máximo de PCM, se bajan todas las pistas por igual.
+      </p>
+
+      <label v-if="cue.currentIndex === -1 && cue.missing.length" class="flex flex-col gap-2">
+        <span class="label">Archivo del CUE que corresponde a «{{ project.file?.name }}»</span>
+        <span class="relative max-w-md">
+          <select
+            class="field w-full appearance-none pr-9"
+            @change="cue.chooseFile(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option disabled selected class="bg-card">Elige uno</option>
+            <option v-for="{ name, index } in cue.missing" :key="index" :value="index" class="bg-card">{{ name }}</option>
+          </select>
+          <ChevronDown
+            class="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 opacity-50"
+            aria-hidden="true"
+          />
+        </span>
+      </label>
+
+      <section v-if="cue.missing.length" class="rounded-lg border" aria-label="Audios que faltan">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b py-3 pr-3 pl-4">
+          <p>
+            {{ cue.missing.length === 1 ? 'Falta 1' : `Faltan ${cue.missing.length}` }} de los
+            {{ cue.sheet?.files.length }} audios que nombra el CUE.
+          </p>
+          <label class="button has-focus-visible:outline-2 has-focus-visible:outline-ring">
+            Añadir audios
+            <input type="file" multiple :accept="AUDIO_TYPES" class="sr-only" @change="onAudio($event)" />
+          </label>
+        </div>
+        <ul class="relative max-h-60 overflow-y-auto py-1">
+          <li v-for="{ name, index } in cue.missing" :key="index" class="flex items-center gap-3 py-1 pr-3 pl-4">
+            <span class="grow truncate text-muted-foreground" :title="name">{{ name }}</span>
+            <label class="button button-ghost shrink-0 has-focus-visible:outline-2 has-focus-visible:outline-ring">
+              Elegir
+              <input
+                type="file"
+                :accept="AUDIO_TYPES"
+                class="sr-only"
+                :aria-label="`Elegir el audio de ${name}`"
+                @change="onAudio($event, index)"
+              />
+            </label>
+          </li>
+        </ul>
+      </section>
 
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr_auto]">
         <label class="flex min-w-0 flex-col gap-2">
@@ -84,20 +154,6 @@ watch(
         </label>
       </div>
 
-      <label v-if="(cue.sheet?.files.length ?? 0) > 1" class="flex flex-col gap-2">
-        <span class="label">Archivo del CUE que corresponde a este audio</span>
-        <select
-          :value="cue.fileIndex"
-          class="field max-w-md"
-          @change="cue.chooseFile(Number(($event.target as HTMLSelectElement).value))"
-        >
-          <option :value="-1" disabled class="bg-card">Elige uno</option>
-          <option v-for="(file, index) in cue.sheet?.files" :key="index" :value="index" class="bg-card">
-            {{ file.name }}
-          </option>
-        </select>
-      </label>
-
       <div v-if="cue.tracks.length" class="relative overflow-x-auto rounded-lg border">
         <table class="w-full min-w-xl text-left">
           <thead class="text-muted-foreground">
@@ -119,46 +175,53 @@ watch(
             </tr>
           </thead>
           <tbody>
-            <tr v-for="track in cue.tracks" :key="track.startSample" class="border-b last:border-0">
-              <td class="pl-4">
-                <input
-                  v-model="track.selected"
-                  type="checkbox"
-                  class="block size-4 accent-primary"
-                  :aria-label="`Exportar la pista ${track.number}`"
-                />
-              </td>
-              <td class="px-2 text-muted-foreground tabular-nums">{{ track.number }}</td>
-              <td class="p-1">
-                <input
-                  v-model="track.title"
-                  class="cell"
-                  autocomplete="off"
-                  :placeholder="`Pista ${track.number}`"
-                  :aria-label="`Título de la pista ${track.number}`"
-                />
-              </td>
-              <td class="p-1">
-                <input
-                  v-model="track.performer"
-                  class="cell"
-                  autocomplete="off"
-                  :placeholder="cue.album.performer"
-                  :aria-label="`Artista de la pista ${track.number}`"
-                />
-              </td>
-              <td class="px-2 text-right text-muted-foreground tabular-nums">{{ length(track) }}</td>
-              <td class="p-1">
-                <button
-                  type="button"
-                  class="button button-ghost button-icon"
-                  :aria-label="`Escuchar la pista ${track.number}`"
-                  @click="cue.listen(track)"
-                >
-                  <Play aria-hidden="true" />
-                </button>
-              </td>
-            </tr>
+            <template v-for="(track, index) in cue.tracks" :key="track.id">
+              <tr v-if="showFiles && isFirstOfFile(index)" class="border-b bg-secondary/50">
+                <th colspan="6" scope="rowgroup" class="px-4 py-2 font-medium">
+                  {{ cue.sources[track.fileIndex]?.file.name }}
+                </th>
+              </tr>
+              <tr class="border-b last:border-0">
+                <td class="pl-4">
+                  <input
+                    v-model="track.selected"
+                    type="checkbox"
+                    class="block size-4 accent-primary"
+                    :aria-label="`Exportar la pista ${track.number}`"
+                  />
+                </td>
+                <td class="px-2 text-muted-foreground tabular-nums">{{ track.number }}</td>
+                <td class="p-1">
+                  <input
+                    v-model="track.title"
+                    class="cell"
+                    autocomplete="off"
+                    :placeholder="`Pista ${track.number}`"
+                    :aria-label="`Título de la pista ${track.number}`"
+                  />
+                </td>
+                <td class="p-1">
+                  <input
+                    v-model="track.performer"
+                    class="cell"
+                    autocomplete="off"
+                    :placeholder="cue.album.performer"
+                    :aria-label="`Artista de la pista ${track.number}`"
+                  />
+                </td>
+                <td class="px-2 text-right text-muted-foreground tabular-nums">{{ length(track) }}</td>
+                <td class="p-1">
+                  <button
+                    type="button"
+                    class="button button-ghost button-icon"
+                    :aria-label="`Escuchar la pista ${track.number}`"
+                    @click="cue.listen(track)"
+                  >
+                    <Play aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>

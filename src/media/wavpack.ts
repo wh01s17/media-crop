@@ -5,19 +5,34 @@ import type { PcmChunk } from './temp-wav';
 const CHUNK_BYTES = 1 << 20;
 const HEADER_BYTES = 32;
 
-export type WavpackHeader = { bitDepth: BitDepth; warnings: MediaWarning[] };
+/** Frecuencias que la cabecera guarda como índice; cualquier otra va en un bloque aparte. */
+const SAMPLE_RATES = [
+  6000, 8000, 9600, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000, 64_000, 88_200, 96_000, 192_000,
+];
+
+export type WavpackHeader = {
+  bitDepth: BitDepth;
+  warnings: MediaWarning[];
+  /** Falta si la cabecera no basta para saberla. */
+  length?: { samples: number; sampleRate: number };
+};
 
 /** Lee los indicadores del primer bloque. Devuelve `null` si no es WavPack. */
 export function parseWavpackHeader(bytes: Uint8Array): WavpackHeader | null {
   if (bytes.byteLength < HEADER_BYTES || String.fromCharCode(...bytes.subarray(0, 4)) !== 'wvpk') return null;
-  const flags = new DataView(bytes.buffer, bytes.byteOffset).getUint32(24, true);
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const flags = view.getUint32(24, true);
   const warnings: MediaWarning[] = [];
   if (flags & 0x8) warnings.push('HYBRID_LOSSY');
   if (flags & 0x80000000) return { bitDepth: 24, warnings: [...warnings, 'DSD_CONVERTED'] };
-  if (flags & 0x80) return { bitDepth: 'float', warnings };
+  const low = view.getUint32(12, true);
+  const sampleRate = SAMPLE_RATES[(flags >>> 23) & 0xf];
+  // Con todos los bits a uno el total es desconocido. El byte 11 lleva los bits altos.
+  const length = low !== 0xffffffff && sampleRate ? { samples: view.getUint8(11) * 2 ** 32 + low, sampleRate } : undefined;
+  if (flags & 0x80) return { bitDepth: 'float', warnings, length };
   const bits = ((flags & 0x3) + 1) * 8 - ((flags >> 13) & 0x1f);
   if (bits > 24) warnings.push('INT32_REDUCED');
-  return { bitDepth: bits <= 16 ? 16 : 24, warnings };
+  return { bitDepth: bits <= 16 ? 16 : 24, warnings, length };
 }
 
 export const readWavpackHeader = async (file: Blob) =>
@@ -78,6 +93,7 @@ async function* readBlocks(file: Blob): AsyncGenerator<BlockGroup> {
     rest = data.slice(groupStart);
   }
 }
+
 /** Decodifica por bloques, sin cargar el archivo completo. */
 export async function* decodeWavpack(file: Blob): AsyncGenerator<PcmChunk> {
   const { decoder } = await import('@audio/decode-wavpack');

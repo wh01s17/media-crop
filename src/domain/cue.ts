@@ -80,10 +80,13 @@ export function parseCue(text: string): CueSheet {
   text.split(/\r\n|\r|\n/).forEach((line, lineIndex) => {
     const [, command = '', rest = ''] = /^\s*(\S+)\s*(.*?)\s*$/.exec(line) ?? [];
     switch (command.toUpperCase()) {
-      case 'FILE':
-        file = { name: /^"(.*)"/.exec(rest)?.[1] ?? rest.replace(/\s+\S+$/, ''), tracks: [] };
-        sheet.files.push(file);
+      case 'FILE': {
+        const name = /^"(.*)"/.exec(rest)?.[1] ?? rest.replace(/\s+\S+$/, '');
+        // Algunos programas repiten el mismo FILE delante de cada pista.
+        file = sheet.files.find((other) => other.name === name);
+        if (!file) sheet.files.push((file = { name, tracks: [] }));
         break;
+      }
       case 'TRACK': {
         const [number = '', type = ''] = rest.split(/\s+/);
         isAudio = type.toUpperCase() === 'AUDIO';
@@ -132,9 +135,12 @@ const stem = (name: string) =>
     .normalize('NFC')
     .toLowerCase();
 
-/** Compara sin extensión: es habitual que el CUE diga `.wav` y el audio sea `.flac`. */
-export const findCueFile = (sheet: CueSheet, audioName: string) =>
-  sheet.files.findIndex(({ name }) => stem(name) === stem(audioName));
+/**
+ * Compara sin extensión: es habitual que el CUE diga `.wav` y el audio sea `.flac`.
+ * `taken` permite repartir nombres repetidos, como `CD1/01.wav` y `CD2/01.wav`.
+ */
+export const findCueFile = (sheet: CueSheet, audioName: string, taken: (index: number) => boolean = () => false) =>
+  sheet.files.findIndex(({ name }, index) => stem(name) === stem(audioName) && !taken(index));
 
 export type PlannedTrack = {
   number: number;
@@ -144,6 +150,14 @@ export type PlannedTrack = {
   startSample: number;
   endSample: number;
   selected: boolean;
+};
+
+/** Pista de un álbum repartido en uno o varios archivos. */
+export type AlbumTrack = PlannedTrack & {
+  /** Posición dentro de `CueSheet.files`. */
+  fileIndex: number;
+  /** Se mantiene al recalcular los límites. */
+  id: string;
 };
 
 /** Cada pista va de su INDEX 01 al de la siguiente; la última llega al final del audio. */
@@ -162,7 +176,7 @@ export function planTracks({ tracks }: CueFile, sampleRate: number, totalSamples
   if (lead > 0)
     planned.unshift({
       number: 0,
-      title: 'Antes de la primera pista',
+      title: tracks[0]!.number > 1 ? `Antes de la pista ${tracks[0]!.number}` : 'Antes de la primera pista',
       performer: '',
       isrc: '',
       startSample: 0,

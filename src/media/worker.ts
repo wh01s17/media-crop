@@ -2,7 +2,7 @@ import { isValidTrim } from '../domain/trim';
 import { MediaError, toMediaError } from './errors';
 import { exportAudio } from './export-audio';
 import { exportVideo } from './export-video';
-import { openMedia, type OpenedMedia } from './open';
+import { inspectMedia, openMedia, type OpenedMedia } from './open';
 import { computePeaks } from './peaks';
 import type { ExportResult, OpenResult, Request, Response } from './protocol';
 import { splitToDirectory, splitToZip } from './split';
@@ -50,13 +50,16 @@ async function handle(
   switch (request.type) {
     case 'open':
       return open(request, onProgress, signal);
+    case 'inspect':
+      return { info: await inspectMedia(request.file, { onProgress, signal, sampleRate: request.sampleRate }) };
     case 'export':
       return exportJob(request, onProgress, signal);
     case 'split': {
       const { job, directory } = request;
       if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
-      if (!directory) return { blob: await splitToZip(current, job, onProgress, signal) };
-      await splitToDirectory(current, job, directory, onProgress, signal);
+      const context = { current, onProgress, signal };
+      if (!directory) return { blob: await splitToZip(job, context) };
+      await splitToDirectory(job, directory, context);
       return {};
     }
     case 'peaks':

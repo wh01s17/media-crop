@@ -3,6 +3,7 @@ import type { BitDepth, MediaInfo, MediaWarning } from '../domain/types';
 import { decodeDsd, defaultDsdRate, dsdOutputRates, readDsdHeader, type DsdHeader } from './dsd';
 import { createDsdPool } from './dsd-pool';
 import { MediaError } from './errors';
+import { removeTemp } from './target';
 import { pcmToWav } from './temp-wav';
 import { decodeWavpack, readWavpackHeader } from './wavpack';
 
@@ -26,10 +27,45 @@ export async function openMedia(file: File, options: OpenOptions): Promise<Opene
   return { ...media, info: { ...media.info, container: 'WavPack' }, preview };
 }
 
-async function openDsd(file: File, header: DsdHeader, options: OpenOptions): Promise<OpenedMedia> {
+/** Como `openMedia`, pero evita convertir WV y DSD si la cabecera ya da la duración. */
+export async function inspectMedia(file: File, options: OpenOptions): Promise<MediaInfo> {
+  const dsd = await readDsdHeader(file);
+  if (dsd) {
+    const { sampleRate, rates, totalFrames } = dsdOutput(dsd, options.sampleRate);
+    return {
+      container: dsd.container,
+      duration: totalFrames / sampleRate,
+      dsd: { rate: dsd.rate, outputRates: rates },
+      audio: { ...CONVERTED, sampleRate, channels: dsd.channels, bitDepth: 24 },
+      warnings: ['DSD_CONVERTED'],
+    };
+  }
+  const wavpack = await readWavpackHeader(file);
+  if (wavpack?.length) {
+    const { bitDepth, warnings, length } = wavpack;
+    return {
+      container: 'WavPack',
+      duration: length.samples / length.sampleRate,
+      audio: { ...CONVERTED, sampleRate: length.sampleRate, channels: 2, bitDepth },
+      warnings,
+    };
+  }
+  const { input, info, preview } = await openMedia(file, options);
+  input.dispose();
+  if (preview) await removeTemp(preview.name);
+  return info;
+}
+
+const CONVERTED = { codec: null, canDecode: true, lossless: true, gain: 1 };
+
+function dsdOutput(header: DsdHeader, wanted?: number) {
   const rates = dsdOutputRates(header.rate);
-  const sampleRate = rates.find((rate) => rate === options.sampleRate) ?? defaultDsdRate(header.rate);
-  const totalFrames = Math.floor((header.bits * sampleRate) / header.rate);
+  const sampleRate = rates.find((rate) => rate === wanted) ?? defaultDsdRate(header.rate);
+  return { rates, sampleRate, totalFrames: Math.floor((header.bits * sampleRate) / header.rate) };
+}
+
+async function openDsd(file: File, header: DsdHeader, options: OpenOptions): Promise<OpenedMedia> {
+  const { rates, sampleRate, totalFrames } = dsdOutput(header, options.sampleRate);
 
   const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
   if (totalFrames * header.channels * 4 > quota - usage) throw new MediaError('DISK_FULL');

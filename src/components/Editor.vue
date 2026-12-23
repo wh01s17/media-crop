@@ -89,6 +89,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     </div>
 
     <div class="flex flex-col gap-6 p-6">
+      <p v-if="cue.extras.length && !cue.sheet" class="rounded-lg border px-4 py-3">
+        Solo se edita un audio a la vez. Añade el CUE del álbum para usar también {{ cue.extras.length === 1 ? 'el otro' : `los otros ${cue.extras.length}` }}.
+      </p>
       <p v-for="warning in project.info?.warnings" :key="warning" class="rounded-lg border px-4 py-3">
         {{ warningMessages[warning] }}
       </p>

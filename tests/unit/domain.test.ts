@@ -67,7 +67,21 @@ describe('cabecera de WavPack', () => {
     [0x9, 16, ['HYBRID_LOSSY']],
     [0x80000000, 24, ['DSD_CONVERTED']],
   ])('interpreta los indicadores %s', (flags, bitDepth, warnings) => {
-    expect(parseWavpackHeader(header(flags))).toEqual({ bitDepth, warnings });
+    expect(parseWavpackHeader(header(flags))).toMatchObject({ bitDepth, warnings });
+  });
+
+  it('lee la duración solo si la cabecera la conoce', () => {
+    const withTotal = (flags: number, low: number, high = 0) => {
+      const bytes = header(flags);
+      new DataView(bytes.buffer).setUint32(12, low, true);
+      bytes[11] = high;
+      return parseWavpackHeader(bytes)!.length;
+    };
+    const rate = (index: number) => (index << 23) | 0x1;
+    expect(withTotal(rate(9), 441_000)).toEqual({ samples: 441_000, sampleRate: 44_100 });
+    expect(withTotal(rate(13), 5, 1)).toEqual({ samples: 2 ** 32 + 5, sampleRate: 96_000 });
+    expect(withTotal(rate(9), 0xffffffff)).toBeUndefined();
+    expect(withTotal(rate(15), 441_000)).toBeUndefined();
   });
 
   it('rechaza otros archivos', () => {

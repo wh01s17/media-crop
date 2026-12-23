@@ -15,7 +15,10 @@ const player = usePlayer();
 const cue = useCue();
 /** Límites entre pistas, en segundos. */
 const divisions = computed(() =>
-  cue.tracks.slice(1).map(({ number, startSample }) => ({ number, time: startSample / project.info!.audio!.sampleRate })),
+  cue.tracks
+    .filter(({ fileIndex }) => fileIndex === cue.currentIndex)
+    .slice(1)
+    .map(({ number, startSample }) => ({ number, time: startSample / project.info!.audio!.sampleRate })),
 );
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const strip = useTemplateRef<HTMLElement>('strip');

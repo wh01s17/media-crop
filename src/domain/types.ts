@@ -52,14 +52,23 @@ export type SplitTrack = {
   tags: TrackTags;
 };
 
-/** Divide un audio en pistas ordenadas y sin solapes. */
+/** Pistas de un mismo audio, ordenadas y sin solapes. */
+export type SplitPart = {
+  /** Sin archivo, el audio abierto en el editor. */
+  file?: File;
+  /** Frecuencia con la que se calcularon los límites; en DSD, también la de conversión. */
+  sampleRate: number;
+  tracks: SplitTrack[];
+};
+
+/** Divide en pistas uno o varios audios de un mismo álbum. */
 export type SplitJob = {
   kind: 'split';
   format: AudioFormat;
   bitrate?: number;
   /** Carpeta dentro del ZIP. */
   folder: string;
-  tracks: SplitTrack[];
+  parts: SplitPart[];
 };
 
 export type MediaInfo = {

@@ -37,6 +37,10 @@ class MediaClient {
     return this.send((id) => ({ type: 'open', id, file, sampleRate }), options) as Promise<OpenResult>;
   }
 
+  inspect(file: File, sampleRate?: number, options?: Options) {
+    return this.send((id) => ({ type: 'inspect', id, file, sampleRate }), options) as Promise<OpenResult>;
+  }
+
   peaks(onPeaks: (chunk: PeaksChunk) => void, signal: AbortSignal) {
     return this.send((id) => ({ type: 'peaks', id }), { onPeaks, signal }) as Promise<undefined>;
   }

@@ -46,6 +46,18 @@ INDEX 01 00:00:00`);
     expect(findCueFile(sheet, 'otro.flac')).toBe(-1);
   });
 
+  it('reúne las pistas de un FILE repetido y reparte nombres iguales', () => {
+    const track = (number: number, time: string) => `TRACK 0${number} AUDIO\nINDEX 01 ${time}\n`;
+    const repeated = parseCue(`FILE "a.wav" WAVE\n${track(1, '00:00:00')}FILE "a.wav" WAVE\n${track(2, '01:00:00')}`);
+    expect(repeated.files.map(({ tracks }) => tracks.length)).toEqual([2]);
+
+    const discs = parseCue(
+      `FILE "CD1/01.wav" WAVE\n${track(1, '00:00:00')}FILE "CD2/01.wav" WAVE\n${track(2, '00:00:00')}`,
+    );
+    expect(discs.files).toHaveLength(2);
+    expect(findCueFile(discs, '01.flac', (index) => index === 0)).toBe(1);
+  });
+
   it('omite las pistas de datos', () => {
     const sheet = parseCue('FILE "a.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 10:00:00');
     expect(sheet.skipped).toEqual([1]);

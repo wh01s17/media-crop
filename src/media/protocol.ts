@@ -9,6 +9,8 @@ export type Destination =
 
 export type Request =
   | { type: 'open'; id: number; file: File; sampleRate?: number }
+  /** Datos de otro audio sin cambiar el que está abierto. */
+  | { type: 'inspect'; id: number; file: File; sampleRate?: number }
   | { type: 'peaks'; id: number }
   | { type: 'export'; id: number; job: ExportJob; destination: Destination }
   /** Sin carpeta de destino se devuelve un ZIP. */

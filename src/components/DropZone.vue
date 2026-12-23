@@ -31,13 +31,21 @@ function onDrop(event: DragEvent) {
     </span>
     <span class="flex flex-col gap-1">
       <template v-if="cue.waiting">
-        <span class="text-xl font-semibold tracking-tight">Ahora elige el audio de este CUE</span>
-        <span class="text-muted-foreground">Busca «{{ cue.waiting.audioName }}» o su versión en otro formato.</span>
+        <template v-if="cue.waiting.audioNames.length === 1">
+          <span class="text-xl font-semibold tracking-tight">Ahora elige el audio de este CUE</span>
+          <span class="text-muted-foreground">Busca «{{ cue.waiting.audioNames[0] }}» o su versión en otro formato.</span>
+        </template>
+        <template v-else>
+          <span class="text-xl font-semibold tracking-tight">
+            Ahora elige los {{ cue.waiting.audioNames.length }} audios de este CUE
+          </span>
+          <span class="text-muted-foreground">Selecciónalos todos a la vez, desde «{{ cue.waiting.audioNames[0] }}».</span>
+        </template>
       </template>
       <template v-else>
         <span class="text-xl font-semibold tracking-tight">Suelta aquí un video o un audio</span>
         <span class="text-muted-foreground">
-          Añade su archivo .cue para dividirlo en pistas. Todo se queda en este equipo.
+          Añade su archivo .cue para dividirlo en pistas, con todos los audios que nombre. Todo se queda en este equipo.
         </span>
       </template>
     </span>
