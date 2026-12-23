@@ -12,13 +12,15 @@ export const usePlayer = defineStore('player', () => {
   let frame = 0;
   /** Fin de la parte que se escucha; sin valor, el del corte. */
   let rangeEnd: number | undefined;
+  /** Se reproduce el archivo entero, sin detenerse en el corte. */
+  let playsAll = false;
 
   function tick() {
     const media = element.value;
     if (!media) return;
     time.value = media.currentTime;
     const stop = Math.min(rangeEnd ?? project.end, project.end);
-    if (media.currentTime >= stop) {
+    if (!playsAll && media.currentTime >= stop) {
       media.pause();
       seek(stop);
     } else frame = requestAnimationFrame(tick);
@@ -52,7 +54,18 @@ export const usePlayer = defineStore('player', () => {
     const media = element.value;
     if (!media) return;
     if (!media.paused) return media.pause();
+    playsAll = false;
     if (time.value < project.start || time.value >= project.end - 0.01) seek(project.start);
+    media.play().catch(() => {});
+  }
+
+  /** Reproduce desde el cabezal hasta el final del archivo. */
+  function toggleAll() {
+    const media = element.value;
+    if (!media) return;
+    if (!media.paused) return media.pause();
+    if (media.ended || time.value >= media.duration - 0.05) seek(0);
+    playsAll = true;
     media.play().catch(() => {});
   }
 
@@ -60,8 +73,9 @@ export const usePlayer = defineStore('player', () => {
   function playRange({ start, end }: Trim) {
     seek(start);
     rangeEnd = end;
+    playsAll = false;
     element.value?.play().catch(() => {});
   }
 
-  return { element, time, playing, attach, onPlay, onPause, seek, toggle, playRange };
+  return { element, time, playing, attach, onPlay, onPause, seek, toggle, toggleAll, playRange };
 });

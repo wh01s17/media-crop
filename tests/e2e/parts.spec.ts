@@ -101,9 +101,9 @@ test('escuchar una parte se detiene en su final, y se guarda en una carpeta', as
   await page.getByRole('radio', { name: 'Corte libre' }).check({ force: true });
   await page.getByLabel('Cortar cada').fill('1');
   await page.getByLabel('Cortar cada').press('Enter');
-  await page.getByRole('button', { name: 'Escuchar la parte 1' }).click();
-  await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Escuchar el corte' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reproducir la parte 1' }).click();
+  await expect(page.getByRole('button', { name: 'Pausar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reproducir el corte' })).toBeVisible();
   expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeCloseTo(1, 1);
 
   const button = page.getByRole('button', { name: 'Exportar 2 partes' });

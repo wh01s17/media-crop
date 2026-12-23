@@ -63,7 +63,7 @@ const OPTIONS = [
         <button
           type="button"
           class="button button-ghost gap-2.5 px-3 font-normal tabular-nums"
-          :aria-label="`Escuchar la parte ${index + 1}`"
+          :aria-label="`Reproducir la parte ${index + 1}`"
           @click="player.playRange(part)"
         >
           <Play aria-hidden="true" />

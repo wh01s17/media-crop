@@ -54,7 +54,7 @@ Antes de contribuir, lee las restricciones de [plan.md](plan.md). Las principale
 
 | Tecla | Acción |
 |---|---|
-| Espacio | Escuchar el corte o pausar |
+| Espacio | Reproducir el corte o pausar |
 | I, O | Marcar inicio o fin en el cabezal |
 | Flechas | Mover el cabezal; con Mayús, de segundo en segundo |
 

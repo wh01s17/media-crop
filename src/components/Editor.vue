@@ -167,7 +167,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   </section>
   <CueTrackList v-if="cue.sheet" />
   <p class="hidden text-center text-xs text-muted-foreground sm:block">
-    <kbd class="rounded border bg-secondary px-1.5 py-0.5 font-sans">Espacio</kbd> escuchar,
+    <kbd class="rounded border bg-secondary px-1.5 py-0.5 font-sans">Espacio</kbd> {{ project.info?.video ? 'reproducir' : 'escuchar' }} el corte,
     <kbd class="rounded border bg-secondary px-1.5 py-0.5 font-sans">I</kbd> marcar inicio,
     <kbd class="rounded border bg-secondary px-1.5 py-0.5 font-sans">O</kbd> marcar fin,
     <kbd class="rounded border bg-secondary px-1.5 py-0.5 font-sans">← →</kbd> mover el cabezal

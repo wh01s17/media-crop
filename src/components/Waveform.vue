@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="button" :disabled="!project.validTrim" @click="player.toggle()">
         <component :is="player.playing ? Pause : Play" aria-hidden="true" />
-        {{ player.playing ? 'Pausar' : 'Escuchar el corte' }}
+        {{ player.playing ? 'Pausar' : project.info?.video ? 'Reproducir el corte' : 'Escuchar el corte' }}
       </button>
       <div class="ml-auto flex items-center gap-1">
         <button

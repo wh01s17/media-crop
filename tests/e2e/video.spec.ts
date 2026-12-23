@@ -145,3 +145,29 @@ test('un formato clásico mantiene la proporción y no amplía la imagen', async
   const { streams } = probe(await exportVideo(page, info));
   expect([streams[0]!.width, streams[0]!.height]).toEqual([w, h]);
 });
+
+test('los controles reproducen el video entero, sin detenerse en el corte', async ({ page }) => {
+  await openFile(page, 'horizontal.mp4');
+  await page.getByLabel('Fin', { exact: true }).fill('1');
+  await page.getByLabel('Fin', { exact: true }).press('Enter');
+  const time = () => page.evaluate(() => document.querySelector('video')!.currentTime);
+  const position = page.getByLabel('Posición del video');
+  await page.getByRole('button', { name: 'Reproducir el video' }).click();
+  await expect.poll(time).toBeGreaterThan(1.5);
+  await page.getByRole('button', { name: 'Pausar el video' }).click();
+  expect(Number(await position.inputValue())).toBeCloseTo(await time(), 1);
+
+  await position.fill('5.5');
+  expect(await time()).toBeCloseTo(5.5, 1);
+  await page.getByRole('button', { name: 'Reproducir el video' }).click();
+  // Al llegar al final se detiene y vuelve a empezar desde el principio.
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')!.ended)).toBe(true);
+  await page.getByRole('button', { name: 'Reproducir el video' }).click();
+  await expect.poll(time).toBeLessThan(2);
+  await page.getByRole('button', { name: 'Pausar el video' }).click();
+
+  // El botón de la línea de tiempo sí se limita al corte.
+  await page.getByRole('button', { name: 'Reproducir el corte' }).click();
+  await expect(page.getByRole('button', { name: 'Reproducir el corte' })).toBeVisible();
+  await expect.poll(time).toBeCloseTo(1, 1);
+});

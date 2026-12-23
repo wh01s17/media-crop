@@ -4,6 +4,7 @@ import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
 import CropOverlay from './CropOverlay.vue';
 import FitPreview from './FitPreview.vue';
+import VideoControls from './VideoControls.vue';
 
 const project = useProject();
 const player = usePlayer();
@@ -42,6 +43,7 @@ onBeforeUnmount(() => player.attach(undefined));
         <CropOverlay v-else-if="!project.fitted" />
       </template>
     </div>
+    <VideoControls v-if="project.info?.video && !failed" />
     <p v-if="failed" class="mt-3 text-muted-foreground">
       Este navegador no puede reproducir el archivo, pero sí puedes cortarlo.
     </p>

@@ -38,9 +38,9 @@ for (const file of ['s16.wv', 'horizontal.mp4']) {
     await openFile(page, file);
     await page.getByLabel('Inicio', { exact: true }).fill('2');
     await page.getByLabel('Fin', { exact: true }).fill('2.6');
-    await page.getByRole('button', { name: 'Escuchar el corte' }).click();
-    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Escuchar el corte' })).toBeVisible();
+    await page.getByRole('button', { name: /^(Reproducir|Escuchar) el corte$/ }).click();
+    await expect(page.getByRole('button', { name: 'Pausar', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Reproducir|Escuchar) el corte$/ })).toBeVisible();
     const time = await page.locator('audio, video').evaluate((element) => (element as HTMLMediaElement).currentTime);
     expect(Math.abs(time - 2.6)).toBeLessThan(0.05);
   });

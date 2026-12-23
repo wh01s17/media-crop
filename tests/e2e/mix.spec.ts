@@ -84,7 +84,7 @@ test('la vista previa reproduce la música a la vez que el video', async ({ page
   const music = lane(page, 'musica.flac');
   await music.getByLabel('Entra en').fill('2.5');
   await music.getByLabel('Volumen').fill('0.4');
-  await page.getByRole('button', { name: 'Escuchar el corte' }).click();
+  await page.getByRole('button', { name: 'Reproducir el corte' }).click();
   const state = () =>
     page.evaluate(() => {
       const video = document.querySelector('video')!;
@@ -105,7 +105,7 @@ test('la vista previa reproduce la música a la vez que el video', async ({ page
   await page.getByLabel('Formato').selectOption('mp4');
   await expect.poll(muted).toBe(true);
   expect((await state()).volume).toBeCloseTo(0.4);
-  await page.getByRole('button', { name: 'Pausar' }).click();
+  await page.getByRole('button', { name: 'Pausar', exact: true }).click();
   await expect.poll(async () => (await state()).paused).toBe(true);
 });
 
