@@ -21,7 +21,8 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 
 ### Incluido
 - Abrir un archivo local de video o audio, con selector o arrastrando.
-- **Video:** elegir inicio y fin, y reencuadrar a 9:16, 4:5, 1:1, 16:9 o proporción libre.
+- **Video:** elegir inicio y fin, y reencuadrar a 9:16, 4:5, 1:1, 16:9, proporciones clásicas o proporción libre.
+- **Audio del video:** elegir entre sus pistas, añadir archivos externos, ajustar volumen y entrada, y exportar mezclado o en pistas separadas.
 - **Dos modos de encuadre:** *recortar* (marco que se mueve sobre la imagen) y *ajustar* (video completo con fondo difuminado).
 - **Audio:** elegir inicio y fin libremente sobre la forma de onda.
 - **División por CUE:** separar un audio (FLAC, WAV, WV, MP3, M4A, DSF o DFF) en pistas según un archivo `.cue`, con nombres y etiquetas. El CUE puede nombrar **uno o varios audios**.
@@ -33,7 +34,7 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 ### Fuera de alcance
 - App de escritorio. Se evaluó y se descartó por ahora.
 - Cuentas de usuario, historial en la nube o publicación directa en redes.
-- Varias pistas, unir clips, textos, filtros, subtítulos o transiciones.
+- Varias pistas de video, unir clips, textos, filtros, subtítulos o transiciones.
 - Procesamiento por lotes de archivos sin relación entre sí. Los audios de un mismo CUE sí se abren y exportan juntos.
 - CUE incrustado dentro de un FLAC o WV, y copiar carátulas a las pistas. Son buenas ampliaciones futuras.
 - Guardar en DSF. Cortar de DSF a DSF copiando los datos originales es una posible ampliación; convertir PCM a DSD no se contempla.
@@ -353,6 +354,15 @@ const conversion = await Conversion.init({
 - **Bitrate por defecto:** 8 Mbps de video y 128 kbps de audio en 1080p, unos 60 MB por minuto.
 - **Tamaño:** se exporta siempre al tamaño del formato elegido. Si el recorte tiene menos píxeles, se avisa de la pérdida de nitidez.
 
+### Audio del video y mezcla
+- La lista de audios está en `src/stores/mix.ts`. Contiene las pistas del propio video (al abrir solo está activa la principal) y los archivos añadidos, con volumen de 0 a 100 %, segundo del corte en que entran (`at`) y segundos que se saltan (`from`).
+- Si no se cambia nada, `job.mix` va vacío y el audio original sigue el camino normal, que puede copiarlo sin recodificar.
+- Con mezcla, la conversión de Mediabunny es `composable` y solo escribe la imagen; `src/media/mix.ts` escribe el audio en bloques de 0,1 s, en estéreo a 48 kHz y AAC. Nunca se decodifica una pista entera en memoria.
+- `src/media/resample.ts` convierte cada pista a 48 kHz con un filtro sinc propio, válido entre bloques. La suma de varias pistas pasa por `softClip` para no saturar.
+- En pistas separadas, la primera se marca como predeterminada. Las redes sociales suelen usar solo esa.
+- Vista previa: un `<audio>` por archivo añadido, sincronizado con el video (`LanePlayer.vue`). El navegador solo reproduce la pista principal del video; las demás se avisan como no audibles.
+- Un audio más corto que el corte no se repite: termina y queda silencio.
+
 ### Codificadores
 Antes de exportar, comprobar si el navegador puede codificar AAC. Si no puede, cargar y registrar `@mediabunny/aac-encoder`. MP3 y FLAC necesitan siempre su extensión. H.264 no tiene alternativa: si falta, mostrar `NO_H264_ENCODER` y recomendar Chrome o Edge.
 
@@ -554,6 +564,8 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | Licencia MIT | Aprobada por el usuario |
 | 2026-12-23 | Repositorio público y push tras cada commit | Instrucción del usuario |
 | 2026-12-23 | Máximo de 1000 líneas por archivo de código, salvo Markdown | Regla del usuario |
+| 2026-12-23 | Formatos clásicos junto a los de redes, sin tamaño fijo | Petición del usuario; así no se amplía la imagen |
+| 2026-12-23 | Audio externo y varias pistas en el video, mezcladas o separadas | Petición del usuario |
 
 ## 14. Referencias
 
