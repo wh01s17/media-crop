@@ -132,3 +132,57 @@ test('varios DSD comparten frecuencia y ajuste de volumen', async ({ page }, inf
   expect(peak(paths[0]!)).toBeGreaterThan(0.35);
   expect(peak(paths[0]!)).toBeLessThan(0.48);
 });
+
+/** Un CUE por cara, ambos numerados desde 1, como en muchas copias de vinilos. */
+const side = (part: number, first: string, second: string, time: string, file = `Disco [2LP] pt.${part}.wv`) => ({
+  name: `Disco [2LP] pt.${part}.cue`,
+  mimeType: 'application/x-cue',
+  buffer: Buffer.from(`PERFORMER "Grupo"\nTITLE "Doble"\nFILE "${file}" WAVE\n${track(1, first, '00:00:00')}${track(2, second, time)}`),
+});
+const renamed = (source: string, name: string) => ({ ...read(source), name });
+
+test('une dos CUE con sus dos audios e ignora la carátula y los textos', async ({ page }, info) => {
+  await choose(page).setInputFiles([
+    { name: 'front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no es audio') },
+    side(2, 'Tres', 'Cuatro', '00:03:07'),
+    renamed('cara-b.wv', 'Disco [2LP] pt.2.wv'),
+    side(1, 'Uno', 'Dos', '00:02:13'),
+    renamed('cara-a.flac', 'Disco [2LP] pt.1.flac'),
+    { name: 'track list.TXT', mimeType: 'text/plain', buffer: Buffer.from('lista') },
+  ]);
+  await expect(title(page, 4)).toHaveValue('Cuatro');
+  await expect(page.getByTestId('file-name')).toHaveText('Disco [2LP] pt.1.flac');
+  await expect(page.getByRole('alert')).toBeHidden();
+  const paths = await exportAlbum(page, info, 4, 'Grupo - Doble');
+  expect(paths.map((path) => basename(path))).toEqual(['01 - Uno.flac', '02 - Dos.flac', '03 - Tres.flac', '04 - Cuatro.flac']);
+  expect(joinedHash(paths, info)).toBe(pcmHash(media('s16.wav')));
+});
+
+test('acepta los CUE de uno en uno y luego los audios', async ({ page }) => {
+  await choose(page).setInputFiles(side(2, 'Tres', 'Cuatro', '00:03:07', 'imagen.wav'));
+  await expect(page.getByText('Busca «imagen.wav»')).toBeVisible();
+  await choose(page).setInputFiles(side(1, 'Uno', 'Dos', '00:02:13', 'imagen.wav'));
+  await expect(page.getByText('Ahora elige los 2 audios de estos 2 CUE')).toBeVisible();
+  // Los dos FILE dicen lo mismo: decide el nombre de cada CUE.
+  await choose(page).setInputFiles([
+    renamed('cara-b.wv', 'Disco [2LP] pt.2.wv'),
+    renamed('cara-a.flac', 'Disco [2LP] pt.1.flac'),
+  ]);
+  await expect(title(page, 4)).toHaveValue('Cuatro');
+  await page.getByRole('button', { name: 'Escuchar la pista 4' }).click();
+  await expect(page.getByTestId('file-name')).toHaveText('Disco [2LP] pt.2.wv');
+});
+
+test('acepta todo arrastrado a la vez', async ({ page }) => {
+  const files = [side(1, 'Uno', 'Dos', '00:02:13'), renamed('cara-a.flac', 'Disco [2LP] pt.1.flac')].map(
+    ({ name, buffer }) => ({ name, base64: buffer.toString('base64') }),
+  );
+  const transfer = await page.evaluateHandle((list) => {
+    const data = new DataTransfer();
+    for (const { name, base64 } of list)
+      data.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], name));
+    return data;
+  }, files);
+  await page.getByText('Suelta aquí un video o un audio').dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(title(page, 2)).toHaveValue('Dos');
+});
