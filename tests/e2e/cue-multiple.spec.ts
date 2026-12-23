@@ -24,6 +24,14 @@ const read = (name: string) => ({
 const choose = (page: Page) => page.getByLabel('Elige un video o un audio');
 const title = (page: Page, number: number) => page.getByLabel(`Título de la pista ${number}`);
 
+const temporaryFiles = (page: Page) =>
+  page.evaluate(async () => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
+    let count = 0;
+    for await (const _ of folder.keys()) count++;
+    return count;
+  });
+
 test.beforeEach(async ({ page }) => {
   await withoutPickers(page);
   await page.goto('/');
@@ -42,14 +50,10 @@ test('abre a la vez el CUE y sus dos audios y no pierde muestras', async ({ page
   expect(joinedHash(paths, info)).toBe(pcmHash(media('s16.wav')));
   expect(probe(paths[3]!).format.tags).toMatchObject({ track: expect.stringMatching(/^4/) });
 
-  // Los temporales de la división se borran; solo queda el ZIP.
-  const temporary = await page.evaluate(async () => {
-    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
-    let count = 0;
-    for await (const _ of folder.keys()) count++;
-    return count;
-  });
-  expect(temporary).toBe(1);
+  // Las pistas temporales se borran al momento y el audio convertido, al quitar el CUE.
+  expect(await temporaryFiles(page)).toBe(2);
+  await page.getByRole('button', { name: 'Quitar CUE' }).click();
+  await expect.poll(() => temporaryFiles(page)).toBe(1);
 });
 
 test('pide todos los audios si solo se abre el CUE', async ({ page }) => {
@@ -185,4 +189,36 @@ test('acepta todo arrastrado a la vez', async ({ page }) => {
   }, files);
   await page.getByText('Suelta aquí un video o un audio').dispatchEvent('drop', { dataTransfer: transfer });
   await expect(title(page, 2)).toHaveValue('Dos');
+});
+
+test('cambiar entre partes no las vuelve a convertir', async ({ page }) => {
+  // Cada conversión de WV crea un temporal con otro nombre.
+  const names = () =>
+    page.evaluate(async () => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
+      const list: string[] = [];
+      for await (const name of folder.keys()) list.push(name);
+      return list.sort();
+    });
+  await choose(page).setInputFiles([
+    side(1, 'Uno', 'Dos', '00:02:13'),
+    renamed('s16.wv', 'Disco [2LP] pt.1.wv'),
+    side(2, 'Tres', 'Cuatro', '00:03:07'),
+    renamed('cara-b.wv', 'Disco [2LP] pt.2.wv'),
+  ]);
+  await expect(title(page, 4)).toBeVisible();
+  // La segunda parte se prepara sola, sin que nadie la pida.
+  await expect.poll(async () => (await names()).length).toBe(2);
+  const converted = await names();
+
+  const list = page.getByRole('region', { name: 'Pistas del CUE' });
+  await list.evaluate((element) => element.setAttribute('data-original', ''));
+  for (const [track, part] of [[4, 2], [1, 1], [3, 2], [2, 1]]) {
+    await page.getByRole('button', { name: `Escuchar la pista ${track}` }).click();
+    await expect(page.getByTestId('file-name')).toHaveText(`Disco [2LP] pt.${part}.wv`);
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
+  }
+  expect(await names()).toEqual(converted);
+  // El editor no se ha vuelto a crear, así que la página no salta.
+  await expect(list).toHaveAttribute('data-original', '');
 });
