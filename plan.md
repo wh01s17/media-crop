@@ -9,11 +9,11 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 | Campo | Valor |
 |---|---|
 | Última actualización | 2026-12-23 |
-| Fase en curso | Fase 1, sin empezar. Fase 0 completada |
-| Código | Módulos multimedia completos para recortar audio y video; interfaz mínima de prueba, sin forma de onda ni marco de recorte |
+| Fase en curso | Fase 3, sin empezar. Fases 0, 1 y 2 completadas |
+| Código | Editor de audio completo, con forma de onda, guardado directo y división por CUE. El video se exporta en 9:16 centrado: falta el marco de recorte |
 | Git | Repositorio público en GitHub. Cada commit va seguido de push |
 | Comandos | `pnpm dev`, `pnpm fixtures` (una vez, crea los archivos de prueba), `pnpm test`, `pnpm build` |
-| Siguiente paso | Primera tarea pendiente de la fase 1 (sección 11) |
+| Siguiente paso | Primera tarea pendiente de la fase 3 (sección 11) |
 
 **Al terminar una sesión de trabajo**, actualiza esta tabla, marca las casillas de la sección 11 y anota en la sección 13 cualquier decisión nueva.
 
@@ -78,7 +78,10 @@ Versiones comprobadas en npm el 2026-12-23. Instala la última estable compatibl
 | Codificador WV | @audio/encode-wavpack | 1.0.2 | BSD-3-Clause |
 | Decodificador DSD | @audio/decode-dsd | 1.0.0 | MIT |
 | ZIP por partes | client-zip | 2.6.0 | MIT |
-| Forma de onda | wavesurfer.js con su plugin de regiones | 8.1.5 | BSD-3-Clause |
+| Forma de onda | `canvas` propio (`Waveform.vue`) | n/a | n/a |
+| Estética | Tokens y formas de shadcn/ui en `style.css`, tema oscuro, sin instalar sus componentes | n/a | n/a |
+| Letra | @fontsource-variable/geist | 5.3.1 | OFL-1.1 |
+| Iconos | @lucide/vue | 1.94.0 | ISC |
 | Pruebas unitarias | Vitest | última estable | MIT |
 | Pruebas de extremo a extremo | Playwright | última estable | Apache-2.0 |
 | Paquetes | pnpm | 12.x | MIT |
@@ -124,11 +127,13 @@ Hilo principal                               Web Worker
 ```
 src/
   main.ts, App.vue
-  components/     por crear: DropZone, VideoStage, CropOverlay, Waveform,
-                  TrimControls, PresetPicker, ExportPanel, CueTrackList
-  stores/         project.ts
-  domain/         types.ts, crop.ts, trim.ts, estimate.ts
-                  por crear: presets.ts, cue.ts, filename.ts
+  messages.ts     textos de errores y avisos
+  components/     DropZone, Editor, MediaPreview, TimeField, Waveform, CueTrackList
+                  por crear: CropOverlay, PresetPicker
+  stores/         project.ts (archivo, corte y exportación), player.ts, cue.ts
+  domain/         types.ts, crop.ts, trim.ts, estimate.ts, time.ts, view.ts,
+                  cue.ts, filename.ts
+                  por crear: presets.ts
   config/         por crear: presets.json
   media/
     client.ts        API para la interfaz; crea el worker
@@ -142,7 +147,9 @@ src/
     encoders.ts      carga las extensiones que hagan falta
     target.ts        destinos: memoria, OPFS o archivo del usuario
     wavpack.ts       único archivo que usa los paquetes de WavPack
-    por crear: peaks.ts, split.ts, dsd.ts
+    peaks.ts         calcula la forma de onda por partes
+    split.ts         divide en pistas, a una carpeta o a un ZIP
+    por crear: dsd.ts
 scripts/check-lines.mjs
 tests/
   unit/, e2e/
@@ -206,9 +213,9 @@ type SplitJob = {
 | Interfaz → worker | Worker → interfaz |
 |---|---|
 | `open { file }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
-| `peaks { file }` | `peaks { data }` por bloques |
+| `peaks` | `peaks { chunk }` por partes |
 | `export { file, job, destination }` | `progress { ratio }`, `done { result }` |
-| `export` con un `SplitJob` | `progress { ratio, track }`, `trackDone { track }`, `done { result }` |
+| `split { job, directory? }` | `progress { ratio, track }`, `done { result }` |
 | `cancel { id }` | `cancelled { id }` |
 | | `error { id, code, detail }` |
 
@@ -234,7 +241,7 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 
 **Abrir WV.** Mediabunny no conoce este formato y no se puede contar con que `<audio>` lo reproduzca. Por eso se convierte al abrirlo:
 1. Reconocerlo por sus primeros 4 bytes (`wvpk`), no por la extensión.
-2. Leer con `file.slice()` por bloques, decodificar con `decoder()` y escribir un WAV temporal en OPFS. No usar `decode()`, que necesita el archivo completo.
+2. Leer con `file.slice()` por bloques, decodificar con `decoder()` y escribir un WAV temporal en OPFS. No usar `decode()`, que necesita el archivo completo. **`decoder()` tampoco libera lo ya leído** y agota su memoria hacia los 30 MB: `wavpack.ts` lo renueva cada 8 MB, siempre entre bloques completos, y limita las muestras por entrega.
 3. Ese WAV pasa a ser la fuente de la vista previa, la forma de onda y la exportación. El resto de la app no distingue que era WV.
 4. Borrarlo al cambiar de archivo y al iniciar la app.
 
@@ -296,7 +303,7 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 
 ### Forma de onda
 - Decodificar por bloques en el worker, reducir a picos (mínimo y máximo por tramo) y descartar las muestras.
-- Entregar los picos ya calculados a wavesurfer.js. No dejar que él decodifique el archivo: una hora de audio estéreo a 48 kHz ocupa cerca de 1,4 GB descomprimida.
+- Enviar los picos por partes, para dibujar mientras se analiza. No usar `decodeAudioData()`: una hora de audio estéreo a 48 kHz ocupa cerca de 1,4 GB descomprimida.
 - `AudioBuffer` no existe en los workers, así que hay que usar muestras (`AudioSampleSink`), no `AudioBufferSink`.
 
 ### Exportar video
@@ -398,6 +405,8 @@ Si algún codificador WASM falla con ella, ampliar solo la directiva necesaria y
 - **CUE, división (Playwright):** unir las pistas exportadas y comprobar que el PCM es idéntico al original, en FLAC, WV y WAV. Revisar las etiquetas con `ffprobe`.
 - **Privacidad:** una prueba que falle si se envía cualquier petición con cuerpo durante el flujo completo.
 - **Tamaño de archivos:** `pnpm check:lines` comprueba el límite de 1000 líneas de la restricción 10.
+- **WV largos (Vitest):** más de 80 MB y una hora de silencio, para no repetir el fallo de memoria. Los archivos reales del usuario pasan de 160 MB.
+- **Audio de una hora:** `playwright.largo.config.ts`, a mano (instrucciones en `tests/e2e/largo.manual.ts`).
 - **Usar `channel: 'chrome'` en Playwright.** El Chromium que trae incluido no tiene H.264 ni AAC y daría fallos falsos.
 - **Archivos de prueba:** H.264 horizontal, H.264 con rotación de móvil, HEVC, MKV, video sin audio, MP3, WAV largo, y FLAC, WV y WAV a 16 y 24 bits. El ffmpeg instalado genera todos, incluido WV. DSF y DFF son la excepción: ffmpeg los lee, pero no los crea. Hace falta un script propio que genere un tono corto en DSD, además de una prueba manual con archivos reales. Los de más de 4 GB se prueban a mano.
 
@@ -418,20 +427,20 @@ Cada fase termina cuando se cumplen todos sus criterios.
 **Criterio:** el MP4 exportado en Chrome sobre Linux tiene H.264 y AAC, mide 1080×1920 y se reproduce con sonido. Los tres audios exportados desde WV conservan las muestras exactas.
 
 ### Fase 1: audio
-- [ ] Abrir WAV, FLAC, WV, MP3 y M4A, analizarlos y mostrar la forma de onda.
+- [x] Abrir WAV, FLAC, WV, MP3 y M4A, analizarlos y mostrar la forma de onda.
 - [x] Conversión de WV a WAV temporal en OPFS, con progreso y limpieza.
-- [ ] Selección de inicio y fin con ratón, teclado y campos numéricos.
-- [ ] Reproducir solo la selección.
-- [x] Exportar a FLAC, WV, WAV, MP3 y M4A, con progreso y cancelación (falta el guardado directo a disco).
+- [x] Selección de inicio y fin con ratón, teclado y campos numéricos.
+- [x] Reproducir solo la selección.
+- [x] Exportar a FLAC, WV, WAV, MP3 y M4A, con progreso y cancelación.
 
 **Criterio:** recortar un audio de una hora sin que la pestaña se congele y con la duración correcta en los cinco formatos. FLAC, WV y WAV pasan la prueba de audio sin pérdida.
 
 ### Fase 2: dividir por CUE
-- [ ] Analizador de CUE con sus pruebas, incluida la codificación del texto.
-- [ ] Abrir el audio y el `.cue` juntos o por separado, con validación.
-- [ ] Lista de pistas editable y divisiones sobre la forma de onda.
-- [ ] División en una sola lectura, con etiquetas y nombres seguros.
-- [ ] Salida a carpeta y a ZIP, con progreso por pista y cancelación.
+- [x] Analizador de CUE con sus pruebas, incluida la codificación del texto.
+- [x] Abrir el audio y el `.cue` juntos o por separado, con validación.
+- [x] Lista de pistas editable y divisiones sobre la forma de onda.
+- [x] División en una sola lectura, con etiquetas y nombres seguros.
+- [x] Salida a carpeta y a ZIP, con progreso por pista y cancelación.
 
 **Criterio:** dividir un álbum en FLAC, WAV y WV, y que las pistas unidas sean idénticas al original.
 
@@ -500,6 +509,9 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | Dividir audio en pistas con un `.cue` | Requisito del usuario |
 | 2026-12-23 | La pausa entre pistas queda al final de la anterior | Hace que cada pista empiece donde debe y no pierde audio |
 | 2026-12-23 | Abrir DSF y DFF, sin exportar a DSD | Aprobado por el usuario; reutiliza el WAV temporal de WV |
+| 2026-12-23 | Interfaz oscura con la estética de shadcn/ui | Instrucción del usuario |
+| 2026-12-23 | Onda en `canvas` propio en lugar de wavesurfer.js | Se dibuja mientras se analiza y los tiradores funcionan con teclado |
+| 2026-12-23 | Licencia MIT | Aprobada por el usuario |
 | 2026-12-23 | Repositorio público y push tras cada commit | Instrucción del usuario |
 | 2026-12-23 | Máximo de 1000 líneas por archivo de código, salvo Markdown | Regla del usuario |
 

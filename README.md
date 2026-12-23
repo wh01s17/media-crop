@@ -2,18 +2,18 @@
 
 App web para recortar video y audio. Todo se procesa en tu navegador: los archivos no se suben a ningún servidor.
 
-> **En desarrollo.** El motor de recorte funciona, pero la interfaz es provisional.
+> **En desarrollo.** El audio está completo; el video todavía solo se exporta en vertical y centrado.
 
 ## Qué hace hoy
 
 - **Video:** elige inicio y fin, y exporta a MP4 vertical 9:16 (1080×1920, H.264 y AAC) con el encuadre centrado.
-- **Audio:** elige inicio y fin, y exporta a FLAC, WV (WavPack), WAV, MP3 o M4A.
+- **Audio:** elige inicio y fin sobre la forma de onda, escucha el corte y exporta a FLAC, WV (WavPack), WAV, MP3 o M4A.
+- **División por CUE:** separa un álbum en pistas con su `.cue`, con nombres y etiquetas. Las guarda en una carpeta o en un ZIP.
+- **Guardado directo:** en Chrome y Edge se escribe en el archivo que elijas; en los demás se descarga.
 - **Sin pérdida:** entre FLAC, WV y WAV se conservan las muestras exactas a 16 y 24 bits.
 
 ## Qué falta
 
-- Forma de onda y selección con ratón y teclado.
-- División de álbumes en pistas con un archivo `.cue`.
 - Apertura de DSD (`.dsf` y `.dff`).
 - Marco de recorte movible y más proporciones: 4:5, 1:1, 16:9 y libre.
 - Video completo sobre fondo difuminado.
@@ -49,6 +49,18 @@ pnpm dev
 
 Antes de contribuir, lee las restricciones de [plan.md](plan.md). Las principales: sin backend, sin cargar archivos enteros en memoria y ningún archivo de código de más de 1000 líneas.
 
+## Teclado
+
+| Tecla | Acción |
+|---|---|
+| Espacio | Escuchar el corte o pausar |
+| I, O | Marcar inicio o fin en el cabezal |
+| Flechas | Mover el cabezal; con Mayús, de segundo en segundo |
+
 ## Tecnología
 
 Vue 3, Pinia, TypeScript, Vite y Tailwind CSS. El procesamiento usa [Mediabunny](https://mediabunny.dev) sobre WebCodecs, dentro de un Web Worker, y [WavPack](https://github.com/dbry/WavPack) compilado a WebAssembly.
+
+## Licencia
+
+[MIT](LICENSE). Las dependencias conservan sus propias licencias.
