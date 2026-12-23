@@ -355,7 +355,10 @@ const conversion = await Conversion.init({
 - **Tamaño:** se exporta siempre al tamaño del formato elegido. Si el recorte tiene menos píxeles, se avisa de la pérdida de nitidez.
 
 ### Audio del video y mezcla
-- La lista de audios está en `src/stores/mix.ts`. Contiene las pistas del propio video (al abrir solo está activa la principal) y los archivos añadidos, con volumen de 0 a 100 %, segundo del corte en que entran (`at`) y segundos que se saltan (`from`).
+- La lista de audios está en `src/stores/mix.ts`. Contiene las pistas del propio video (al abrir solo está activa la principal) y los archivos añadidos, con volumen de 0 a 100 %, segundo **del video** en que entran (`at`) y parte del audio que suena (`from` a `to`). `toMixLane` lo pasa a segundos del corte al exportar.
+- Edición gráfica en `AudioLane.vue`: cada audio añadido es un bloque con su onda, alineado con la onda principal. Se arrastra para moverlo, por los extremos para recortarlo, y en «Parte que suena» para elegir otro fragmento. Se pega al corte, al cabezal y a los extremos del video. Las operaciones son funciones puras de `src/domain/mix.ts`.
+- El zoom y la parte visible son comunes a todas las ondas: `src/stores/timeline.ts`. El dibujo está en `src/components/draw-wave.ts`.
+- La onda de una pista secundaria del video solo se calcula si se activa, porque obliga a leer todo el archivo.
 - Si no se cambia nada, `job.mix` va vacío y el audio original sigue el camino normal, que puede copiarlo sin recodificar.
 - Con mezcla, la conversión de Mediabunny es `composable` y solo escribe la imagen; `src/media/mix.ts` escribe el audio en bloques de 0,1 s, en estéreo a 48 kHz y AAC. Nunca se decodifica una pista entera en memoria.
 - `src/media/resample.ts` convierte cada pista a 48 kHz con un filtro sinc propio, válido entre bloques. La suma de varias pistas pasa por `softClip` para no saturar.
@@ -566,6 +569,7 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | Máximo de 1000 líneas por archivo de código, salvo Markdown | Regla del usuario |
 | 2026-12-23 | Formatos clásicos junto a los de redes, sin tamaño fijo | Petición del usuario; así no se amplía la imagen |
 | 2026-12-23 | Audio externo y varias pistas en el video, mezcladas o separadas | Petición del usuario |
+| 2026-12-23 | Los audios añadidos se editan en la línea de tiempo, con onda y arrastre | Petición del usuario; los campos numéricos quedan para ajustar con precisión |
 
 ## 14. Referencias
 
