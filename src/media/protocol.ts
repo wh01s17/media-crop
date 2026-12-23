@@ -1,4 +1,4 @@
-import type { ExportJob, MediaInfo, SplitJob } from '../domain/types';
+import type { ExportJob, MediaInfo, PartsJob, SplitJob } from '../domain/types';
 import type { ErrorCode } from './errors';
 
 /** Dónde escribe el worker el resultado. */
@@ -20,7 +20,7 @@ export type Request =
   | { type: 'peaks'; id: number; file?: File; key?: number; track?: number }
   | { type: 'export'; id: number; job: ExportJob; destination: Destination }
   /** Sin carpeta de destino se devuelve un ZIP. */
-  | { type: 'split'; id: number; job: SplitJob; directory?: FileSystemDirectoryHandle }
+  | { type: 'split'; id: number; job: SplitJob | PartsJob; directory?: FileSystemDirectoryHandle }
   | { type: 'cancel'; id: number };
 
 export type OpenResult = {

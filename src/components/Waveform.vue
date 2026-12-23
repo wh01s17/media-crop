@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import { formatTime } from '../domain/time';
 import { MIN_VIEW_SECONDS } from '../domain/view';
 import { useCue } from '../stores/cue';
+import { useParts } from '../stores/parts';
 import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
 import { useTimeline } from '../stores/timeline';
@@ -16,13 +17,15 @@ const project = useProject();
 const player = usePlayer();
 const cue = useCue();
 const timeline = useTimeline();
-/** Límites entre pistas, en segundos. */
-const divisions = computed(() =>
-  cue.tracks
+const parts = useParts();
+/** Límites entre pistas o entre partes del video, en segundos. */
+const divisions = computed(() => {
+  if (parts.active) return parts.cuts.map((time, index) => ({ number: index + 2, time }));
+  return cue.tracks
     .filter(({ fileIndex }) => fileIndex === cue.currentIndex)
     .slice(1)
-    .map(({ number, startSample }) => ({ number, time: startSample / project.info!.audio!.sampleRate })),
-);
+    .map(({ number, startSample }) => ({ number, time: startSample / project.info!.audio!.sampleRate }));
+});
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const strip = useTemplateRef<HTMLElement>('strip');
 const width = ref(0);
@@ -53,9 +56,11 @@ function onHandleKey(event: KeyboardEvent, side: 'start' | 'end') {
   event.stopPropagation();
 }
 
-let dragging: 'start' | 'end' | 'seek' | undefined;
+/** Un número es el índice de un corte entre partes. */
+type Target = 'start' | 'end' | 'seek' | number;
+let dragging: Target | undefined;
 
-function onPointerDown(event: PointerEvent, target: 'start' | 'end' | 'seek') {
+function onPointerDown(event: PointerEvent, target: Target) {
   if (event.button !== 0) return;
   dragging = target;
   strip.value!.setPointerCapture(event.pointerId);
@@ -63,8 +68,9 @@ function onPointerDown(event: PointerEvent, target: 'start' | 'end' | 'seek') {
 }
 
 function onPointerMove(event: PointerEvent) {
-  if (!dragging) return;
-  if (dragging === 'seek') player.seek(timeAt(event.clientX));
+  if (dragging === undefined) return;
+  if (typeof dragging === 'number') parts.move(dragging, timeAt(event.clientX));
+  else if (dragging === 'seek') player.seek(timeAt(event.clientX));
   else move(dragging, timeAt(event.clientX));
 }
 
@@ -108,6 +114,15 @@ function draw() {
   }
 }
 
+function onCutKey(event: KeyboardEvent, index: number) {
+  const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+  if (direction) parts.move(index, parts.cuts[index]! + direction * (event.shiftKey ? 1 : 0.01));
+  else if (event.key === 'Delete' || event.key === 'Backspace') parts.remove(index);
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 let pending = 0;
 const scheduleDraw = () => {
   cancelAnimationFrame(pending);
@@ -147,6 +162,26 @@ onBeforeUnmount(() => {
           >
             {{ number }}
           </div>
+        </template>
+        <template v-if="parts.isFree">
+          <template v-for="(cut, index) in parts.cuts" :key="index">
+            <div
+              v-if="visible(cut)"
+              role="slider"
+              tabindex="0"
+              :aria-label="`Corte ${index + 1}`"
+              :aria-valuemin="project.start"
+              :aria-valuemax="project.end"
+              :aria-valuenow="cut"
+              :aria-valuetext="formatTime(cut)"
+              class="absolute inset-y-0 flex w-5 -translate-x-1/2 cursor-ew-resize touch-none justify-center"
+              :style="{ left: `${percent(cut)}%` }"
+              @pointerdown.stop="onPointerDown($event, index)"
+              @keydown="onCutKey($event, index)"
+            >
+              <span class="h-full w-1 rounded-full bg-primary" />
+            </div>
+          </template>
         </template>
         <template v-for="handle in handles" :key="handle.side">
           <div

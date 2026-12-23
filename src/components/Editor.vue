@@ -5,6 +5,7 @@ import { formatTime } from '../domain/time';
 import { warningMessages } from '../messages';
 import { useCue } from '../stores/cue';
 import { useMix } from '../stores/mix';
+import { useParts } from '../stores/parts';
 import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
 import AudioMixer from './AudioMixer.vue';
@@ -12,17 +13,22 @@ import CueTrackList from './CueTrackList.vue';
 import MediaPreview from './MediaPreview.vue';
 import PresetPicker from './PresetPicker.vue';
 import TimeField from './TimeField.vue';
+import VideoParts from './VideoParts.vue';
 import Waveform from './Waveform.vue';
 
 const project = useProject();
 const player = usePlayer();
 const cue = useCue();
 const mix = useMix();
+const parts = useParts();
 const duration = computed(() => project.info?.duration ?? 0);
 const outputs = computed(() => [
   ...(project.info?.video ? ['mp4'] : []),
   ...(project.info?.audio ? ['flac', 'wv', 'wav', 'mp3', 'm4a'] : []),
 ]);
+
+const exportVideo = () =>
+  parts.active ? parts.exportParts(mix.createMix()) : project.exportFile(mix.createMix());
 
 function onCue(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -126,10 +132,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <MediaPreview :key="project.previewUrl" />
       <PresetPicker v-if="project.info?.video && project.output === 'mp4'" />
       <Waveform :key="`onda-${project.previewUrl}`" />
+      <VideoParts v-if="parts.available" />
       <AudioMixer v-if="project.info?.video && project.output === 'mp4'" />
     </div>
 
-    <form class="flex flex-wrap items-end gap-4 border-t p-6" @submit.prevent="project.exportFile(mix.createMix())">
+    <form class="flex flex-wrap items-end gap-4 border-t p-6" @submit.prevent="exportVideo">
       <TimeField label="Inicio" :value="project.start" :max="duration" @change="project.setStart" />
       <TimeField label="Fin" :value="project.end" :max="duration" @change="project.setEnd" />
       <p class="flex h-9 items-center text-muted-foreground tabular-nums" data-testid="length">
@@ -153,7 +160,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         </label>
         <button type="submit" class="button button-main" :disabled="!project.canExport">
           <Download aria-hidden="true" />
-          Exportar
+          Exportar{{ parts.active ? ` ${parts.parts.length} partes` : '' }}
         </button>
       </div>
     </form>

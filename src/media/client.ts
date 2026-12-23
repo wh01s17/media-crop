@@ -1,4 +1,4 @@
-import type { ExportJob, SplitJob } from '../domain/types';
+import type { ExportJob, PartsJob, SplitJob } from '../domain/types';
 import { MediaError } from './errors';
 import type { Destination, ExportResult, OpenResult, PeaksChunk, Request, Response } from './protocol';
 
@@ -69,7 +69,7 @@ class MediaClient {
     return this.send((id) => ({ type: 'export', id, job, destination }), options) as Promise<ExportResult>;
   }
 
-  split(job: SplitJob, directory: FileSystemDirectoryHandle | undefined, options?: Options) {
+  split(job: SplitJob | PartsJob, directory: FileSystemDirectoryHandle | undefined, options?: Options) {
     return this.send((id) => ({ type: 'split', id, job, directory }), options) as Promise<ExportResult>;
   }
 

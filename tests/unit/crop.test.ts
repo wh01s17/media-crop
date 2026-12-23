@@ -4,6 +4,7 @@ import {
   centeredCrop,
   cropOutput,
   cropToPixels,
+  fitSize,
   moveCrop,
   normalizedRatio,
   resizeCrop,
@@ -86,6 +87,14 @@ describe('marco de recorte', () => {
       }
     },
   );
+
+  it('al ajustar cabe la imagen entera sin ampliarla, con un límite de tamaño', () => {
+    expect(fitSize({ width: 1920, height: 1080 }, { width: 4, height: 3 })).toEqual({ width: 1920, height: 1440 });
+    expect(fitSize({ width: 1080, height: 1920 }, { width: 3, height: 4 })).toEqual({ width: 1440, height: 1920 });
+    expect(fitSize({ width: 1920, height: 1080 }, { width: 3, height: 4 })).toEqual({ width: 1440, height: 1920 });
+    expect(fitSize({ width: 640, height: 360 }, { width: 2, height: 3 })).toEqual({ width: 640, height: 960 });
+    expect(fitSize({ width: 3840, height: 2160 }, { width: 2, height: 3 })).toEqual({ width: 2560, height: 3840 });
+  });
 
   it('todos los formatos tienen dimensiones pares y un aviso con fuente', () => {
     for (const preset of PRESETS) {

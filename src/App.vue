@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Scissors } from '@lucide/vue';
 import { droppedFiles } from './components/dropped-files';
 import DropZone from './components/DropZone.vue';
 import Editor from './components/Editor.vue';
+import OverwriteDialog from './components/OverwriteDialog.vue';
 import { errorMessages } from './messages';
 import { useCue } from './stores/cue';
 import { useProject } from './stores/project';
@@ -35,7 +36,7 @@ function onDrop(event: DragEvent) {
         <label class="flex grow flex-col gap-2">
           <span class="flex justify-between">
             <span class="label">{{ project.status === 'opening' ? 'Abriendo' : 'Exportando'
-              }}{{ project.progressTrack ? ` pista ${project.progressTrack}` : '' }}</span>
+              }}{{ project.progressTrack ? ` ${project.info?.video ? 'parte' : 'pista'} ${project.progressTrack}` : '' }}</span>
             <span class="text-muted-foreground tabular-nums">{{ Math.round(project.progress * 100) }} %</span>
           </span>
           <progress :value="project.progress" max="1" />
@@ -68,5 +69,6 @@ function onDrop(event: DragEvent) {
         </p>
       </div>
     </main>
+    <OverwriteDialog />
   </div>
 </template>

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "story", "name": "Stories", "seconds": 60,
+    "source": "https://about.instagram.com/blog/tips-and-tricks/how-to-use-instagram-stories", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "whatsapp", "name": "Estado de WhatsApp", "seconds": 90,
+    "source": "https://faq.whatsapp.com/823886715479103/", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "x", "name": "X sin Premium", "seconds": 140,
+    "source": "https://help.x.com/en/using-x/premium-longer-videos", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "reel", "name": "Reels", "seconds": 180,
+    "source": "https://help.instagram.com/225190788256708", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "short", "name": "Shorts", "seconds": 180,
+    "source": "https://support.google.com/youtube/answer/15424877", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "tiktok", "name": "TikTok", "seconds": 3600,
+    "source": "https://www.tiktok.com/support/faq_detail?id=7581821547946580492&category=web_posts", "verifiedAt": "2026-12-23"
+  }
+]

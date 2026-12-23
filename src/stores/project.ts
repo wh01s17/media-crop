@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, triggerRef } from 'vue';
-import { centeredCrop, cropOutput, cropToPixels, normalizedRatio, videoBitrate } from '../domain/crop';
+import { centeredCrop, cropOutput, cropToPixels, fitSize, normalizedRatio, videoBitrate } from '../domain/crop';
 import { estimateBytes, MEMORY_LIMIT_BYTES } from '../domain/estimate';
 import { PRESETS, presetRatio, presetSize } from '../domain/presets';
 import { isValidTrim } from '../domain/trim';
-import type { AudioFormat, AudioMix, CropRect, ExportJob, MediaInfo } from '../domain/types';
+import type { AudioFormat, AudioMix, CropRect, ExportJob, MediaInfo, Size } from '../domain/types';
 import { mediaClient as client } from '../media/client';
 import { MediaError, type ErrorCode } from '../media/errors';
 import type { Destination, OpenResult, PeaksChunk } from '../media/protocol';
@@ -41,6 +41,8 @@ export const useProject = defineStore('project', () => {
   const output = ref<OutputKind>('mp4');
   const preset = shallowRef(PRESETS[0]!);
   const crop = shallowRef<CropRect>(FULL);
+  /** Preferencia por el video entero con fondo difuminado, en vez de recortar. */
+  const fit = ref(false);
   let controller: AbortController | undefined;
   let peaksController: AbortController | undefined;
   /** Ondas ya calculadas de los audios del álbum abierto. */
@@ -55,14 +57,25 @@ export const useProject = defineStore('project', () => {
     const target = presetRatio(preset.value);
     return info.value?.video && target && normalizedRatio(info.value.video, target);
   });
-  const videoOutput = computed(
-    () => info.value?.video && cropOutput(crop.value, info.value.video, presetSize(preset.value)),
-  );
-  /** Píxeles del recorte, si son menos que los del video exportado. */
+  /** En proporción libre no hay formato que rellenar: siempre se recorta. */
+  const fitted = computed(() => fit.value && !!presetRatio(preset.value));
+  const videoOutput = computed((): { crop?: CropRect; size: Size } | undefined => {
+    const source = info.value?.video;
+    if (!source) return undefined;
+    const size = presetSize(preset.value);
+    if (fitted.value) return { size: size ?? fitSize(source, presetRatio(preset.value)!) };
+    return cropOutput(crop.value, source, size);
+  });
+  /** Píxeles de la imagen usada, si son menos que los que ocupa en el video exportado. */
   const enlarged = computed(() => {
     if (!info.value?.video || !videoOutput.value) return undefined;
+    const { size } = videoOutput.value;
+    if (fitted.value) {
+      const { width, height } = info.value.video;
+      return Math.min(size.width / width, size.height / height) > 1.001 ? { width, height } : undefined;
+    }
     const pixels = cropToPixels(crop.value, info.value.video);
-    return pixels.width < videoOutput.value.size.width - 1 ? pixels : undefined;
+    return pixels.width < size.width - 1 ? pixels : undefined;
   });
 
   /** Coloca el mayor marco centrado con la proporción del formato. */
@@ -222,7 +235,7 @@ export const useProject = defineStore('project', () => {
   const cancel = () => controller?.abort();
 
   return {
-    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, trim, output, preset, crop, cropRatio, videoOutput, enlarged, validTrim, canExport,
-    open, swap, close, setPreset, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
+    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, trim, output, preset, crop, fit, fitted, cropRatio, videoOutput, enlarged, validTrim, canExport,
+    open, swap, close, setPreset, setStart, setEnd, createJob, exportFile, cancel, run, fail, onProgress,
   };
 });

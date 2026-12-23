@@ -1,13 +1,16 @@
+import { estimateBytes } from '../domain/estimate';
 import { isValidTrim } from '../domain/trim';
 import { MediaError, toMediaError } from './errors';
 import { exportAudio } from './export-audio';
+import { exportParts } from './export-parts';
 import { exportVideo } from './export-video';
 import { MediaLibrary } from './library';
 import { inspectMedia, type OpenedMedia } from './open';
 import { computePeaks } from './peaks';
 import type { ExportResult, OpenResult, Request, Response } from './protocol';
-import { splitToDirectory, splitToZip } from './split';
-import { clearTemp, openSink } from './target';
+import { saveToDirectory, saveToZip, type Produce } from './save-many';
+import { splitTracks } from './split';
+import { clearTemp, ensureSpace, openSink, removeTemp } from './target';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const send = (response: Response) => scope.postMessage(response);
@@ -15,6 +18,19 @@ const running = new Map<number, AbortController>();
 const library = new MediaLibrary();
 /** Audio del editor. */
 let current: OpenedMedia | undefined;
+/** Temporal del último resultado, que se conserva hasta el siguiente para poder descargarlo. */
+let lastResult: string | undefined;
+
+// Restos de pestañas cerradas a mitad de un trabajo.
+void clearTemp({ own: false }).catch(() => {});
+
+async function keepResult(create: () => Promise<Blob | undefined>): Promise<ExportResult> {
+  if (lastResult) await removeTemp(lastResult);
+  lastResult = undefined;
+  const blob = await create();
+  if (blob instanceof File) lastResult = blob.name;
+  return { blob };
+}
 
 scope.onmessage = ({ data }: MessageEvent<Request>) => {
   if (data.type === 'cancel') running.get(data.id)?.abort();
@@ -64,12 +80,20 @@ async function handle(
     case 'inspect':
       return { info: await inspectMedia(request.file, { onProgress, signal, sampleRate: request.sampleRate }) };
     case 'export':
-      return exportJob(request, onProgress, signal);
+      return keepResult(() => exportJob(request, onProgress, signal));
     case 'split': {
       const { job, directory } = request;
       const context = { library, onProgress, signal };
-      if (!directory) return { blob: await splitToZip(job, context) };
-      await splitToDirectory(job, directory, context);
+      const media = current;
+      if (!media) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
+      const produce: Produce = (open) =>
+        job.kind === 'parts' ? exportParts(media, job, open, context) : splitTracks(job, open, context);
+      if (!directory) {
+        // El ZIP y, a la vez, el temporal de una parte.
+        if (job.kind === 'parts') await ensureSpace(estimateBytes(job.video) * (1 + 1 / job.parts.length));
+        return keepResult(() => saveToZip(produce, job.folder));
+      }
+      await saveToDirectory(produce, directory);
       return {};
     }
     case 'peaks': {
@@ -90,7 +114,8 @@ async function open(
   if (!keep) {
     current = undefined;
     await library.clear();
-    await clearTemp();
+    await clearTemp({ own: true });
+    lastResult = undefined;
   }
   // Si falla o se cancela, sigue abierto el anterior.
   current = await library.get(key, file, { onProgress, signal, sampleRate });
@@ -101,15 +126,16 @@ async function exportJob(
   { job, destination }: Extract<Request, { type: 'export' }>,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
-): Promise<ExportResult> {
+): Promise<Blob | undefined> {
   if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
   if (!isValidTrim(job.trim, current.info.duration)) throw new MediaError('INVALID_TRIM');
 
+  if (destination.type === 'opfs') await ensureSpace(estimateBytes(job, current.info.audio));
   const sink = await openSink(destination);
   try {
     if (job.kind === 'video') await exportVideo(current, job, sink, library, onProgress, signal);
     else await exportAudio(current, job, sink, onProgress, signal);
-    return { blob: await sink.close() };
+    return await sink.close();
   } catch (error) {
     await sink.abort().catch(() => {});
     throw error;

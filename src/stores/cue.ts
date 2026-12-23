@@ -18,11 +18,11 @@ import { albumFolder, trackFileNames } from '../domain/filename';
 import type { MediaInfo, SplitJob } from '../domain/types';
 import { fileKey, mediaClient } from '../media/client';
 import { MediaError } from '../media/errors';
+import { useFolder } from './folder';
 import { useMix } from './mix';
 import { usePlayer } from './player';
 import { useProject } from './project';
 
-type DirectoryPicker = (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
 
 /** Audio asignado a un `FILE` del CUE. */
 type Source = { file: File; info: MediaInfo };
@@ -42,6 +42,7 @@ export const useCue = defineStore('cue', () => {
   const project = useProject();
   const player = usePlayer();
   const mix = useMix();
+  const folder = useFolder();
 
   const raw = shallowRef<RawCue[]>([]);
   const encoding = ref('utf-8');
@@ -54,9 +55,6 @@ export const useCue = defineStore('cue', () => {
   const album = reactive<Album>({ title: '', performer: '', genre: '', date: '' });
   /** CUE abierto antes que su audio. */
   const waiting = shallowRef<{ files: File[]; audioNames: string[] }>();
-  /** Pistas que ya existen en la carpeta elegida, a la espera de confirmación. */
-  const conflicts = ref<string[]>([]);
-  let answerConflict: ((overwrite: boolean) => void) | undefined;
 
   const selected = computed(() => tracks.value.filter((track) => track.selected));
   const isMultiple = computed(() => (sheet.value?.files.length ?? 0) > 1);
@@ -392,44 +390,16 @@ export const useCue = defineStore('cue', () => {
     if (needed > quota - usage) throw new MediaError('DISK_FULL');
   }
 
-  async function findExisting(folder: FileSystemDirectoryHandle, job: SplitJob) {
-    const wanted = new Set(job.parts.flatMap(({ tracks }) => tracks.map(({ fileName }) => fileName)));
-    const existing: string[] = [];
-    for await (const name of folder.keys()) if (wanted.has(name)) existing.push(name);
-    return existing.sort();
-  }
-
-  async function confirmOverwrite(names: string[]) {
-    conflicts.value = names;
-    const overwrite = await new Promise<boolean>((resolve) => (answerConflict = resolve));
-    conflicts.value = [];
-    return overwrite;
-  }
-  const answer = (overwrite: boolean) => answerConflict?.(overwrite);
-
   async function exportTracks() {
     if (!canExport.value || project.output === 'mp4') return;
     const job = createJob(project.output);
-    let folder: FileSystemDirectoryHandle | undefined;
-
-    // Debe llamarse antes que cualquier otro `await`: exige un clic reciente.
-    const picker = (window as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker;
-    if (picker) {
-      try {
-        const root = await picker({ mode: 'readwrite' });
-        folder = await root.getDirectoryHandle(job.folder, { create: true });
-        const existing = await findExisting(folder, job);
-        if (existing.length > 0 && !(await confirmOverwrite(existing))) return;
-      } catch (cause) {
-        if (!(cause instanceof DOMException && cause.name === 'AbortError')) project.fail(cause);
-        return;
-      }
-    }
-
+    const fileNames = job.parts.flatMap(({ tracks }) => tracks.map(({ fileName }) => fileName));
+    const directory = await folder.choose(job.folder, fileNames);
+    if (directory === null) return;
     const count = selected.value.length;
     await project.run('exporting', async (signal) => {
-      if (!folder) await checkSpace(job);
-      const { blob } = await mediaClient.split(job, folder, { onProgress: project.onProgress, signal });
+      if (!directory) await checkSpace(job);
+      const { blob } = await mediaClient.split(job, directory, { onProgress: project.onProgress, signal });
       project.result = blob
         ? { name: `${job.folder}.zip`, url: URL.createObjectURL(blob) }
         : { name: `${count} pistas en la carpeta ${job.folder}` };
@@ -437,7 +407,7 @@ export const useCue = defineStore('cue', () => {
   }
 
   return {
-    sheet, encoding, sources, tracks, album, waiting, extras, conflicts, selected, missing, currentIndex, isMultiple,
-    nameMismatch, canExport, openFiles, addAudio, setEncoding, chooseFile, convertDsd, listen, exportTracks, answer, clear,
+    sheet, encoding, sources, tracks, album, waiting, extras, selected, missing, currentIndex, isMultiple,
+    nameMismatch, canExport, openFiles, addAudio, setEncoding, chooseFile, convertDsd, listen, exportTracks, clear,
   };
 });

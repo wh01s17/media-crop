@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Disc3, Download, Play, X } from '@lucide/vue';
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed } from 'vue';
 import { CUE_ENCODINGS, type AlbumTrack } from '../domain/cue';
 import { formatTime } from '../domain/time';
 import { warningMessages } from '../messages';
@@ -9,7 +9,6 @@ import { useProject } from '../stores/project';
 
 const cue = useCue();
 const project = useProject();
-const dialog = useTemplateRef<HTMLDialogElement>('dialog');
 
 const all = computed({
   get: () => cue.tracks.every((track) => track.selected),
@@ -36,12 +35,6 @@ function onAudio(event: Event, index?: number) {
   if (files.length > 0) void cue.addAudio(files, index);
 }
 const AUDIO_TYPES = 'audio/*,.flac,.wv,.dsf,.dff';
-
-watch(
-  () => cue.conflicts.length,
-  (count) => (count ? dialog.value?.showModal() : dialog.value?.close()),
-  { flush: 'post' },
-);
 </script>
 
 <template>
@@ -236,22 +229,5 @@ watch(
         </button>
       </div>
     </div>
-
-    <dialog
-      ref="dialog"
-      class="card m-auto max-w-md p-6 text-foreground backdrop:bg-black/60"
-      aria-labelledby="overwrite-title"
-      @cancel.prevent="cue.answer(false)"
-    >
-      <h3 id="overwrite-title" class="text-base font-semibold">¿Reemplazar archivos?</h3>
-      <p class="mt-2 text-muted-foreground">Ya existen en la carpeta y su contenido actual se perderá:</p>
-      <ul class="mt-3 max-h-48 overflow-y-auto">
-        <li v-for="name in cue.conflicts" :key="name" class="truncate">{{ name }}</li>
-      </ul>
-      <div class="mt-6 flex justify-end gap-2">
-        <button type="button" class="button" @click="cue.answer(false)">Cancelar</button>
-        <button type="button" class="button button-main" @click="cue.answer(true)">Reemplazar</button>
-      </div>
-    </dialog>
   </section>
 </template>

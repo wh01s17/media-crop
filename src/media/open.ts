@@ -3,7 +3,7 @@ import type { BitDepth, MediaInfo, MediaWarning } from '../domain/types';
 import { decodeDsd, defaultDsdRate, dsdOutputRates, readDsdHeader, type DsdHeader } from './dsd';
 import { createDsdPool } from './dsd-pool';
 import { MediaError } from './errors';
-import { removeTemp } from './target';
+import { ensureSpace, removeTemp } from './target';
 import { pcmToWav } from './temp-wav';
 import { decodeWavpack, readWavpackHeader } from './wavpack';
 
@@ -67,8 +67,7 @@ function dsdOutput(header: DsdHeader, wanted?: number) {
 async function openDsd(file: File, header: DsdHeader, options: OpenOptions): Promise<OpenedMedia> {
   const { rates, sampleRate, totalFrames } = dsdOutput(header, options.sampleRate);
 
-  const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
-  if (totalFrames * header.channels * 4 > quota - usage) throw new MediaError('DISK_FULL');
+  await ensureSpace(totalFrames * header.channels * 4);
 
   const pool = createDsdPool();
   // En coma flotante: DSD puede superar el máximo de un WAV de enteros.

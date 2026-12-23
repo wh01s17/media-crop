@@ -104,6 +104,17 @@ export function cropOutput(rect: CropRect, source: Size, target?: Size): { crop:
   };
 }
 
+/** Lado mayor de los formatos que solo fijan la proporción, si el original no es más grande. */
+const MAX_FIT_SIDE = 1920;
+
+/** El menor lienzo con esa proporción en el que cabe la imagen entera sin ampliarla. */
+export function fitSize(source: Size, ratio: Size): Size {
+  const scale = Math.max(source.width / ratio.width, source.height / ratio.height);
+  const side = scale * Math.max(ratio.width, ratio.height);
+  const limited = scale * Math.min(1, Math.max(MAX_FIT_SIDE, source.width, source.height) / side);
+  return { width: toEven(ratio.width * limited), height: toEven(ratio.height * limited) };
+}
+
 /** 8 Mbps a 1080×1920 y proporcional en los demás tamaños. */
 export const videoBitrate = ({ width, height }: Size) =>
   Math.round(clamp((8_000_000 * width * height) / (1080 * 1920), 1_000_000, 40_000_000));

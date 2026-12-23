@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
+import type { Trim } from '../domain/types';
 import { useProject } from './project';
 
 /** Reproducción del original; por defecto solo suena el tramo elegido. */
@@ -9,14 +10,17 @@ export const usePlayer = defineStore('player', () => {
   const time = ref(0);
   const playing = ref(false);
   let frame = 0;
+  /** Fin de la parte que se escucha; sin valor, el del corte. */
+  let rangeEnd: number | undefined;
 
   function tick() {
     const media = element.value;
     if (!media) return;
     time.value = media.currentTime;
-    if (media.currentTime >= project.end) {
+    const stop = Math.min(rangeEnd ?? project.end, project.end);
+    if (media.currentTime >= stop) {
       media.pause();
-      seek(project.end);
+      seek(stop);
     } else frame = requestAnimationFrame(tick);
   }
 
@@ -38,6 +42,7 @@ export const usePlayer = defineStore('player', () => {
   }
 
   function seek(seconds: number) {
+    rangeEnd = undefined;
     const target = Math.min(Math.max(0, seconds), project.info?.duration ?? 0);
     time.value = target;
     if (element.value) element.value.currentTime = target;
@@ -51,5 +56,12 @@ export const usePlayer = defineStore('player', () => {
     media.play().catch(() => {});
   }
 
-  return { element, time, playing, attach, onPlay, onPause, seek, toggle };
+  /** Escucha solo un trozo y se detiene al final. */
+  function playRange({ start, end }: Trim) {
+    seek(start);
+    rangeEnd = end;
+    element.value?.play().catch(() => {});
+  }
+
+  return { element, time, playing, attach, onPlay, onPause, seek, toggle, playRange };
 });

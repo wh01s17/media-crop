@@ -3,15 +3,19 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
 import CropOverlay from './CropOverlay.vue';
+import FitPreview from './FitPreview.vue';
 
 const project = useProject();
 const player = usePlayer();
 const media = useTemplateRef<HTMLMediaElement>('media');
 const failed = ref(false);
 
-/** Caja con la forma exacta de la imagen: el marco se coloca en porcentajes sobre ella. */
+const fitting = computed(() => project.fitted && project.output === 'mp4' && !failed.value);
+
+/** Caja con la forma exacta de la imagen, para colocar el marco en porcentajes, o del formato al ajustar. */
 const box = computed(() => {
-  const { width, height } = project.info?.video ?? { width: 1, height: 1 };
+  const source = project.info?.video ?? { width: 1, height: 1 };
+  const { width, height } = fitting.value ? project.videoOutput!.size : source;
   return { aspectRatio: `${width} / ${height}`, width: `min(100%, 55vh * ${width / height})` };
 });
 
@@ -33,7 +37,10 @@ onBeforeUnmount(() => player.attach(undefined));
         @pause="player.onPause"
         @error="failed = true"
       />
-      <CropOverlay v-if="project.info?.video && project.output === 'mp4'" />
+      <template v-if="media && project.info?.video && project.output === 'mp4'">
+        <FitPreview v-if="fitting" :video="media as HTMLVideoElement" :image="project.info.video" />
+        <CropOverlay v-else-if="!project.fitted" />
+      </template>
     </div>
     <p v-if="failed" class="mt-3 text-muted-foreground">
       Este navegador no puede reproducir el archivo, pero sí puedes cortarlo.

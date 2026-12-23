@@ -4,11 +4,10 @@ import { createAudioWriter } from './audio-writer';
 import { MediaError, toMediaError } from './errors';
 import type { MediaLibrary } from './library';
 import type { OpenedMedia } from './open';
-import { openSink, removeTemp, sinkFor, type ByteSink } from './target';
+import type { OpenFile } from './save-many';
 
 type OnProgress = (ratio: number, track?: number) => void;
-type OpenTrack = (track: SplitTrack) => Promise<ByteSink>;
-type Finished = { track: SplitTrack; blob?: Blob };
+type Finished = { fileName: string; blob?: Blob };
 type Source = { media: OpenedMedia; tracks: SplitTrack[] };
 
 export type SplitContext = { library: MediaLibrary; onProgress: OnProgress; signal: AbortSignal };
@@ -39,7 +38,7 @@ async function openSources({ parts }: SplitJob, { library, onProgress, signal }:
   return { sources, converted };
 }
 
-async function* splitTracks(job: SplitJob, openTrack: OpenTrack, context: SplitContext): AsyncGenerator<Finished> {
+export async function* splitTracks(job: SplitJob, openTrack: OpenFile, context: SplitContext): AsyncGenerator<Finished> {
   const { sources, converted } = await openSources(job, context);
   const base = converted ? 0.5 : 0;
   const seconds = ({ media, tracks }: Source) =>
@@ -64,7 +63,7 @@ async function* splitSource(
   { media: { input, info }, tracks }: Source,
   job: SplitJob,
   gain: number,
-  openTrack: OpenTrack,
+  openTrack: OpenFile,
   onProgress: OnProgress,
   signal: AbortSignal,
 ): AsyncGenerator<Finished> {
@@ -80,7 +79,7 @@ async function* splitSource(
   try {
     for (const [index, track] of tracks.entries()) {
       const { startSample, endSample } = track;
-      const sink = await openTrack(track);
+      const sink = await openTrack(track.fileName);
       let blob: Blob | undefined;
       let cancelWriter = async () => {};
       try {
@@ -121,45 +120,10 @@ async function* splitSource(
         await sink.abort().catch(() => {});
         throw error;
       }
-      yield { track, blob };
+      yield { fileName: track.fileName, blob };
     }
   } finally {
     sample?.close();
     await samples.return();
-  }
-}
-
-/** Las pistas terminadas se conservan aunque se cancele el resto. */
-export async function splitToDirectory(job: SplitJob, directory: FileSystemDirectoryHandle, context: SplitContext) {
-  const open = async ({ fileName }: SplitTrack) =>
-    sinkFor(await directory.getFileHandle(fileName, { create: true }));
-  for await (const _ of splitTracks(job, open, context));
-}
-
-/** Crea cada pista como temporal, la añade al ZIP y la borra antes de seguir. */
-export async function splitToZip(job: SplitJob, context: SplitContext) {
-  const { makeZip } = await import('client-zip');
-  async function* files() {
-    for await (const { track, blob } of splitTracks(job, () => openSink({ type: 'opfs' }), context)) {
-      const file = blob as File;
-      try {
-        yield { name: `${job.folder}/${track.fileName}`, input: file };
-      } finally {
-        await removeTemp(file.name);
-      }
-    }
-  }
-
-  const sink = await openSink({ type: 'opfs' });
-  try {
-    let position = 0;
-    for await (const chunk of makeZip(files())) {
-      await sink.write(chunk as Uint8Array<ArrayBuffer>, position);
-      position += chunk.byteLength;
-    }
-    return await sink.close();
-  } catch (error) {
-    await sink.abort().catch(() => {});
-    throw error;
   }
 }

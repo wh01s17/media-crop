@@ -38,13 +38,22 @@ export type AudioMix = {
 export type VideoJob = {
   kind: 'video';
   trim: Trim;
-  crop: CropRect;
+  /** Sin recorte, el video entero sobre fondo difuminado. */
+  crop?: CropRect;
   size: Size;
   videoBitrate: number;
   /** De cada pista. */
   audioBitrate: number;
   /** Sin valor, el audio principal del original tal cual. */
   mix?: AudioMix;
+};
+
+/** Varios trozos seguidos de un video, cada uno en su archivo. */
+export type PartsJob = {
+  kind: 'parts';
+  video: VideoJob;
+  folder: string;
+  parts: { trim: Trim; fileName: string }[];
 };
 
 export type AudioJob = {

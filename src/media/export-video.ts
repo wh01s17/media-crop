@@ -1,6 +1,7 @@
-import { Conversion, Mp4OutputFormat, Output, Quality } from 'mediabunny';
+import { Conversion, Mp4OutputFormat, Output, Quality, type ConversionVideoOptions } from 'mediabunny';
 import { cropToPixels } from '../domain/crop';
-import type { AudioMix, VideoJob } from '../domain/types';
+import type { AudioMix, Size, VideoJob } from '../domain/types';
+import { BlurredFit } from './blurred-fit';
 import { ensureAudioEncoder, ensureH264 } from './encoders';
 import { MediaError } from './errors';
 import type { MediaLibrary } from './library';
@@ -32,9 +33,9 @@ export async function exportVideo(
     tracks: 'primary',
     trim: job.trim,
     video: {
-      crop: cropToPixels(job.crop, info.video),
-      ...job.size,
-      fit: 'cover',
+      ...(job.crop
+        ? { crop: cropToPixels(job.crop, info.video), ...job.size, fit: 'cover' }
+        : fitOptions(job.size)),
       codec: 'avc',
       quality: new Quality({ bitrate: job.videoBitrate }),
       allowTransformationMetadata: false,
@@ -56,6 +57,22 @@ export async function exportVideo(
   } finally {
     signal.removeEventListener('abort', cancel);
   }
+}
+
+/** Video completo sobre fondo difuminado. */
+function fitOptions({ width, height }: Size): ConversionVideoOptions {
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d', { alpha: false })!;
+  const fit = new BlurredFit(canvas);
+  return {
+    processedWidth: width,
+    processedHeight: height,
+    process(sample) {
+      const image = { width: sample.displayWidth, height: sample.displayHeight };
+      fit.draw(context, image, (target, ...box) => sample.draw(target, ...box));
+      return canvas;
+    },
+  };
 }
 
 async function executeWithMix(
