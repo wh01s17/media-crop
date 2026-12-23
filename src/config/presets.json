@@ -1,0 +1,26 @@
+[
+  {
+    "id": "story", "name": "Stories", "use": "9:16", "width": 1080, "height": 1920,
+    "limit": { "seconds": 60, "message": "Instagram divide las historias en clips de 60 s." },
+    "source": "https://about.instagram.com/blog/tips-and-tricks/how-to-use-instagram-stories", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "reel", "name": "Reels", "use": "9:16", "width": 1080, "height": 1920,
+    "limit": { "seconds": 180, "message": "Instagram no recomienda a público nuevo los reels de más de 3 minutos." },
+    "source": "https://help.instagram.com/225190788256708", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "tiktok", "name": "TikTok", "use": "9:16", "width": 1080, "height": 1920,
+    "limit": { "seconds": 3600, "message": "TikTok admite videos subidos de hasta 60 minutos." },
+    "source": "https://www.tiktok.com/support/faq_detail?id=7581821547946580492&category=web_posts", "verifiedAt": "2026-12-23"
+  },
+  {
+    "id": "short", "name": "Shorts", "use": "9:16", "width": 1080, "height": 1920,
+    "limit": { "seconds": 180, "message": "YouTube solo trata como Short los videos de hasta 3 minutos." },
+    "source": "https://support.google.com/youtube/answer/15424877", "verifiedAt": "2026-12-23"
+  },
+  { "id": "feed", "name": "Publicación", "use": "4:5", "width": 1080, "height": 1350 },
+  { "id": "square", "name": "Cuadrado", "use": "1:1", "width": 1080, "height": 1080 },
+  { "id": "landscape", "name": "Horizontal", "use": "16:9", "width": 1920, "height": 1080 },
+  { "id": "free", "name": "Libre", "use": "A medida" }
+]

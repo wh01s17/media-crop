@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, triggerRef } from 'vue';
-import { centeredCrop } from '../domain/crop';
+import { centeredCrop, cropOutput, cropToPixels, normalizedRatio, videoBitrate } from '../domain/crop';
 import { estimateBytes, MEMORY_LIMIT_BYTES } from '../domain/estimate';
+import { PRESETS, presetSize } from '../domain/presets';
 import { isValidTrim } from '../domain/trim';
-import type { AudioFormat, ExportJob, MediaInfo } from '../domain/types';
+import type { AudioFormat, CropRect, ExportJob, MediaInfo } from '../domain/types';
 import { mediaClient as client } from '../media/client';
 import { MediaError, type ErrorCode } from '../media/errors';
 import type { Destination, OpenResult, PeaksChunk } from '../media/protocol';
@@ -13,7 +14,7 @@ export type Peaks = { data: Float32Array; ready: number; total: number };
 
 type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
 
-const STORY = { width: 1080, height: 1920 };
+const FULL: CropRect = { x: 0, y: 0, width: 1, height: 1 };
 
 const defaultOutput = ({ video, audio, container, dsd }: MediaInfo): OutputKind => {
   if (video) return 'mp4';
@@ -38,6 +39,8 @@ export const useProject = defineStore('project', () => {
   const start = ref(0);
   const end = ref(0);
   const output = ref<OutputKind>('mp4');
+  const preset = shallowRef(PRESETS[0]!);
+  const crop = shallowRef<CropRect>(FULL);
   let controller: AbortController | undefined;
   let peaksController: AbortController | undefined;
   /** Ondas ya calculadas de los audios del álbum abierto. */
@@ -46,6 +49,28 @@ export const useProject = defineStore('project', () => {
   const trim = computed(() => ({ start: start.value, end: end.value }));
   const validTrim = computed(() => !!info.value && isValidTrim(trim.value, info.value.duration));
   const canExport = computed(() => status.value === 'idle' && validTrim.value);
+
+  /** Proporción del marco en coordenadas normalizadas; sin valor, es libre. */
+  const cropRatio = computed(() => {
+    const target = presetSize(preset.value);
+    return info.value?.video && target && normalizedRatio(info.value.video, target);
+  });
+  const videoOutput = computed(
+    () => info.value?.video && cropOutput(crop.value, info.value.video, presetSize(preset.value)),
+  );
+  /** Píxeles del recorte, si son menos que los del video exportado. */
+  const enlarged = computed(() => {
+    if (!info.value?.video || !videoOutput.value) return undefined;
+    const pixels = cropToPixels(crop.value, info.value.video);
+    return pixels.width < videoOutput.value.size.width - 1 ? pixels : undefined;
+  });
+
+  /** Coloca el mayor marco centrado con la proporción del formato. */
+  function setPreset(id: string) {
+    preset.value = PRESETS.find((option) => option.id === id) ?? PRESETS[0]!;
+    const target = presetSize(preset.value);
+    crop.value = info.value?.video && target ? centeredCrop(info.value.video, target) : FULL;
+  }
 
   function clearResult() {
     if (result.value?.url) URL.revokeObjectURL(result.value.url);
@@ -122,6 +147,7 @@ export const useProject = defineStore('project', () => {
     previewUrl.value = URL.createObjectURL(opened.preview ?? selected);
     start.value = 0;
     end.value = opened.info.duration;
+    setPreset(preset.value.id);
     const known = knownPeaks.get(selected);
     peaks.value = known && known.sampleRate === opened.info.audio?.sampleRate ? known.peaks : undefined;
     if (opened.info.audio?.canDecode && !peaks.value) void loadPeaks(selected, opened.info.audio.sampleRate);
@@ -153,14 +179,13 @@ export const useProject = defineStore('project', () => {
     end.value = Math.min(info.value?.duration ?? 0, value);
   }
 
-  function createJob(media: MediaInfo): ExportJob {
-    if (output.value !== 'mp4') return { kind: 'audio', trim: trim.value, format: output.value };
+  function createJob(): ExportJob {
+    if (output.value !== 'mp4' || !videoOutput.value) return { kind: 'audio', trim: trim.value, format: output.value as AudioFormat };
     return {
       kind: 'video',
       trim: trim.value,
-      crop: media.video ? centeredCrop(media.video, STORY) : { x: 0, y: 0, width: 1, height: 1 },
-      size: STORY,
-      videoBitrate: 8_000_000,
+      ...videoOutput.value,
+      videoBitrate: videoBitrate(videoOutput.value.size),
       audioBitrate: 128_000,
     };
   }
@@ -169,7 +194,7 @@ export const useProject = defineStore('project', () => {
     const media = info.value;
     const source = file.value;
     if (!media || !source || !canExport.value) return;
-    const job = createJob(media);
+    const job = createJob();
     const suggestedName = `${source.name.replace(/\.[^.]+$/, '')}-recorte.${output.value}`;
     let destination: Destination = { type: estimateBytes(job, media.audio) < MEMORY_LIMIT_BYTES ? 'memory' : 'opfs' };
     let name = suggestedName;
@@ -196,7 +221,7 @@ export const useProject = defineStore('project', () => {
   const cancel = () => controller?.abort();
 
   return {
-    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, output, validTrim, canExport,
-    open, swap, close, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
+    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, output, preset, crop, cropRatio, videoOutput, enlarged, validTrim, canExport,
+    open, swap, close, setPreset, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
   };
 });

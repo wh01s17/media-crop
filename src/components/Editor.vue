@@ -8,6 +8,7 @@ import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
 import CueTrackList from './CueTrackList.vue';
 import MediaPreview from './MediaPreview.vue';
+import PresetPicker from './PresetPicker.vue';
 import TimeField from './TimeField.vue';
 import Waveform from './Waveform.vue';
 
@@ -120,6 +121,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="text-muted-foreground">Al cambiarla se vuelve a convertir el archivo.</span>
       </label>
       <MediaPreview :key="project.previewUrl" />
+      <PresetPicker v-if="project.info?.video && project.output === 'mp4'" />
       <Waveform :key="`onda-${project.previewUrl}`" />
     </div>
 
@@ -136,7 +138,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <span class="relative">
             <select v-model="project.output" class="field w-full appearance-none pr-9">
               <option v-for="format in outputs" :key="format" :value="format" class="bg-card">
-                {{ format === 'mp4' ? 'MP4 vertical 9:16' : format.toUpperCase() }}
+                {{ format === 'mp4' ? 'MP4 (video)' : format.toUpperCase() }}
               </option>
             </select>
             <ChevronDown
