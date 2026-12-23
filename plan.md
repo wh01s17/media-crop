@@ -291,6 +291,12 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 - Inicios en orden creciente y dentro de la duración del audio. Si no, `CUE_MISMATCH`, explicando qué pista falla.
 - Si el nombre en `FILE` no coincide con el audio, avisar sin bloquear. Es habitual que el CUE diga `.wav` y el audio sea `.flac`.
 
+**Varios `.cue`.** Se unen en un solo álbum, en orden de nombre (`pt.1` antes que `pt.2`).
+- Si `FILE` no coincide con ningún audio, vale que el `.cue` se llame igual que el audio.
+- Numeración: si todos llevan un `REM DISCNUMBER` distinto, se conserva por disco (`1-01`, `2-01`). Si no y los números se repiten, se numeran seguidas.
+- Título del álbum: la parte común, sin «Disc 1», «pt.2» y similares.
+- Se ignoran carátulas, textos y carpetas que vengan en la selección.
+
 **Varios `FILE`.**
 - Los audios se eligen a la vez que el CUE o después, y se reparten por nombre sin extensión. Los que falten se listan y se pueden asignar a mano. Se puede exportar aunque falten algunos.
 - El editor muestra un solo audio. De los demás se lee solo la cabecera (`inspect`); escuchar una de sus pistas lo abre sin perder los títulos editados.
@@ -460,6 +466,7 @@ Cada fase termina cuando se cumplen todos sus criterios.
 
 **Ampliación:**
 - [x] CUE con varios audios: abrirlos juntos, añadir los que falten y exportar todas las pistas a la vez.
+- [x] Varios CUE de un mismo álbum, cada uno con su audio.
 
 ### Fase 3: abrir DSD
 - [x] Resolver la duda 10 de la sección 12.

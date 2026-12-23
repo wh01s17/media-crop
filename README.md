@@ -8,7 +8,7 @@ App web para recortar video y audio. Todo se procesa en tu navegador: los archiv
 
 - **Video:** elige inicio y fin, y exporta a MP4 vertical 9:16 (1080×1920, H.264 y AAC) con el encuadre centrado.
 - **Audio:** elige inicio y fin sobre la forma de onda, escucha el corte y exporta a FLAC, WV (WavPack), WAV, MP3 o M4A.
-- **División por CUE:** separa un álbum en pistas con su `.cue`, con nombres y etiquetas. Si el CUE nombra varios audios, elígelos o arrástralos todos a la vez. Las guarda en una carpeta o en un ZIP.
+- **División por CUE:** separa un álbum en pistas con su `.cue`, con nombres y etiquetas. Si el álbum tiene varios audios o varios `.cue`, elígelos o arrástralos todos a la vez. Las guarda en una carpeta o en un ZIP.
 - **DSD:** abre `.dsf` y `.dff`, los convierte a PCM y los exporta a cualquiera de esos formatos. No admite DFF con compresión DST.
 - **Guardado directo:** en Chrome y Edge se escribe en el archivo que elijas; en los demás se descarga.
 - **Sin pérdida:** entre FLAC, WV y WAV se conservan las muestras exactas a 16 y 24 bits.
