@@ -24,7 +24,7 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 - **Video:** elegir inicio y fin, y reencuadrar a 9:16, 4:5, 1:1, 16:9 o proporción libre.
 - **Dos modos de encuadre:** *recortar* (marco que se mueve sobre la imagen) y *ajustar* (video completo con fondo difuminado).
 - **Audio:** elegir inicio y fin libremente sobre la forma de onda.
-- **División por CUE:** separar un audio (FLAC, WAV, WV, MP3, M4A, DSF o DFF) en pistas según un archivo `.cue`, con nombres y etiquetas.
+- **División por CUE:** separar un audio (FLAC, WAV, WV, MP3, M4A, DSF o DFF) en pistas según un archivo `.cue`, con nombres y etiquetas. El CUE puede nombrar **uno o varios audios**.
 - **Formatos de audio obligatorios, para abrir y para exportar:** FLAC, WV (WavPack) y WAV. También MP3 y M4A (AAC).
 - **DSD, solo para abrir:** `.dsf` y `.dff`. Se convierten a PCM y se exportan a cualquiera de los formatos anteriores.
 - Exportar video a MP4 (H.264 y AAC).
@@ -34,7 +34,7 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 - App de escritorio. Se evaluó y se descartó por ahora.
 - Cuentas de usuario, historial en la nube o publicación directa en redes.
 - Varias pistas, unir clips, textos, filtros, subtítulos o transiciones.
-- Procesamiento por lotes de varios archivos de entrada. Dividir por CUE sí genera varias salidas, pero desde un solo audio.
+- Procesamiento por lotes de archivos sin relación entre sí. Los audios de un mismo CUE sí se abren y exportan juntos.
 - CUE incrustado dentro de un FLAC o WV, y copiar carátulas a las pistas. Son buenas ampliaciones futuras.
 - Guardar en DSF. Cortar de DSF a DSF copiando los datos originales es una posible ampliación; convertir PCM a DSD no se contempla.
 - DFF comprimido con DST e imágenes ISO de SACD.
@@ -201,13 +201,16 @@ type SplitJob = {
   kind: 'split';
   format: AudioJob['format'];
   bitrate?: number;
-  tracks: {
-    startSample: number;                                 // incluido
-    endSample: number;                                   // excluido
-    fileName: string;
-    tags: { title?: string; artist?: string; album?: string; albumArtist?: string;
+  folder: string;
+  parts: { file?: File; sampleRate: number; tracks: SplitTrack[] }[];  // una por audio; sin file, el abierto
+};
+
+type SplitTrack = {
+  startSample: number;                                 // incluido
+  endSample: number;                                   // excluido
+  fileName: string;
+  tags: { title?: string; artist?: string; album?: string; albumArtist?: string;
             trackNumber: number; tracksTotal: number; genre?: string; date?: string };
-  }[];
 };
 ```
 
@@ -216,6 +219,7 @@ type SplitJob = {
 | Interfaz → worker | Worker → interfaz |
 |---|---|
 | `open { file, sampleRate? }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
+| `inspect { file, sampleRate? }` | `done { info }`, sin cambiar el audio abierto |
 | `peaks` | `peaks { chunk }` por partes |
 | `export { file, job, destination }` | `progress { ratio }`, `done { result }` |
 | `split { job, directory? }` | `progress { ratio, track }`, `done { result }` |
@@ -269,7 +273,7 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 
 ### Dividir por CUE
 
-**Abrir.** El navegador no puede buscar por su cuenta el audio que nombra el CUE, así que el usuario elige o arrastra ambos archivos. Si solo hay un `.cue`, se le pide el audio indicando el nombre que aparece en `FILE`.
+**Abrir.** El navegador no puede buscar por su cuenta el audio que nombra el CUE, así que el usuario elige o arrastra ambos archivos. Si solo hay un `.cue`, se piden los audios indicando los nombres que aparecen en `FILE`.
 
 **Leer el texto.** Muchos CUE no están en UTF-8. Orden: BOM si existe, UTF-8 estricto y, si falla, Windows-1252. Ofrecer un selector con otras codificaciones (Shift_JIS, Windows-1251, GBK...) que actualice los títulos al momento.
 
@@ -286,7 +290,13 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 **Validar.**
 - Inicios en orden creciente y dentro de la duración del audio. Si no, `CUE_MISMATCH`, explicando qué pista falla.
 - Si el nombre en `FILE` no coincide con el audio, avisar sin bloquear. Es habitual que el CUE diga `.wav` y el audio sea `.flac`.
-- Si el CUE tiene varios `FILE`, usar solo las pistas del que coincida con el audio abierto. Si ninguno coincide, pedir al usuario que elija.
+
+**Varios `FILE`.**
+- Los audios se eligen a la vez que el CUE o después, y se reparten por nombre sin extensión. Los que falten se listan y se pueden asignar a mano. Se puede exportar aunque falten algunos.
+- El editor muestra un solo audio. De los demás se lee solo la cabecera (`inspect`); escuchar una de sus pistas lo abre sin perder los títulos editados.
+- Un `FILE` repetido con el mismo nombre se trata como uno solo.
+- Al exportar, el worker abre todos los audios antes de cortar. Así, si hay DSD, todas las pistas llevan el mismo ajuste de volumen. Los temporales se borran al terminar o cancelar.
+- Cada pista conserva la frecuencia y la profundidad de bits de su propio audio. No se unen tramos de audios distintos en una pista: lo que haya antes de la primera pista de un archivo se ofrece como pista opcional.
 
 **Interfaz.** Lista de pistas con casilla, título y artista editables, duración y botón para escuchar. Las divisiones se muestran sobre la forma de onda.
 
@@ -448,6 +458,9 @@ Cada fase termina cuando se cumplen todos sus criterios.
 
 **Criterio:** dividir un álbum en FLAC, WAV y WV, y que las pistas unidas sean idénticas al original.
 
+**Ampliación:**
+- [x] CUE con varios audios: abrirlos juntos, añadir los que falten y exportar todas las pistas a la vez.
+
 ### Fase 3: abrir DSD
 - [x] Resolver la duda 10 de la sección 12.
 - [x] Script que genera archivos DSF y DFF de prueba.
@@ -513,6 +526,7 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | FLAC, WV y WAV obligatorios, para abrir y exportar | Requisito del usuario; "soporte" se interpretó en ambos sentidos |
 | 2026-12-23 | Convertir WV a un WAV temporal al abrirlo | Evita un segundo camino de código para vista previa, onda y exportación |
 | 2026-12-23 | Dividir audio en pistas con un `.cue` | Requisito del usuario |
+| 2026-12-23 | Un CUE puede usar varios audios | Requisito del usuario; muchos álbumes tienen un archivo por cara o por pista |
 | 2026-12-23 | La pausa entre pistas queda al final de la anterior | Hace que cada pista empiece donde debe y no pierde audio |
 | 2026-12-23 | Conversión de DSD propia en vez de `@audio/decode-dsd` | El paquete convertía a unas 7 veces el tiempo real, unos 10 minutos por hora de audio. La propia, en paralelo, abre 10 minutos de DSD64 en unos 20 s |
 | 2026-12-23 | Abrir DSF y DFF, sin exportar a DSD | Aprobado por el usuario; reutiliza el WAV temporal de WV |
