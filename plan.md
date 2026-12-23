@@ -149,6 +149,7 @@ src/
     wavpack.ts       único archivo que usa los paquetes de WavPack
     peaks.ts         calcula la forma de onda por partes
     split.ts         divide en pistas, a una carpeta o a un ZIP
+    library.ts       audios abiertos del álbum, convertidos una sola vez
     temp-wav.ts      escribe el WAV temporal y mide el pico
     dsd.ts           lee DSF y DFF y los convierte por tramos
     dsd-filter.ts    filtros de DSD a PCM
@@ -202,7 +203,7 @@ type SplitJob = {
   format: AudioJob['format'];
   bitrate?: number;
   folder: string;
-  parts: { file?: File; sampleRate: number; tracks: SplitTrack[] }[];  // una por audio; sin file, el abierto
+  parts: { file: File; key: number; sampleRate: number; tracks: SplitTrack[] }[];  // una por audio
 };
 
 type SplitTrack = {
@@ -218,8 +219,10 @@ type SplitTrack = {
 
 | Interfaz → worker | Worker → interfaz |
 |---|---|
-| `open { file, sampleRate? }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
+| `open { file, key, sampleRate?, keep? }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
 | `inspect { file, sampleRate? }` | `done { info }`, sin cambiar el audio abierto |
+| `prepare { file, key, sampleRate? }` | `done`; deja un audio del álbum listo |
+| `release` | `done`; cierra todos los audios menos el del editor |
 | `peaks` | `peaks { chunk }` por partes |
 | `export { file, job, destination }` | `progress { ratio }`, `done { result }` |
 | `split { job, directory? }` | `progress { ratio, track }`, `done { result }` |
@@ -299,9 +302,10 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 
 **Varios `FILE`.**
 - Los audios se eligen a la vez que el CUE o después, y se reparten por nombre sin extensión. Los que falten se listan y se pueden asignar a mano. Se puede exportar aunque falten algunos.
-- El editor muestra un solo audio. De los demás se lee solo la cabecera (`inspect`); escuchar una de sus pistas lo abre sin perder los títulos editados.
+- El editor muestra un solo audio. De los demás se lee primero la cabecera (`inspect`) y después se preparan en segundo plano (`prepare`).
+- **Cada audio se convierte una sola vez.** `media/library.ts` conserva los audios abiertos del álbum y los comparte entre la vista previa y la exportación. Se cierran al quitar el CUE o abrir otro álbum. Cambiar de uno a otro (`project.swap`) no desmonta el editor ni pierde los títulos.
 - Un `FILE` repetido con el mismo nombre se trata como uno solo.
-- Al exportar, el worker abre todos los audios antes de cortar. Así, si hay DSD, todas las pistas llevan el mismo ajuste de volumen. Los temporales se borran al terminar o cancelar.
+- Al exportar, el worker abre todos los audios antes de cortar. Así, si hay DSD, todas las pistas llevan el mismo ajuste de volumen. Las pistas temporales se borran al terminar o cancelar.
 - Cada pista conserva la frecuencia y la profundidad de bits de su propio audio. No se unen tramos de audios distintos en una pista: lo que haya antes de la primera pista de un archivo se ofrece como pista opcional.
 
 **Interfaz.** Lista de pistas con casilla, título y artista editables, duración y botón para escuchar. Las divisiones se muestran sobre la forma de onda.
