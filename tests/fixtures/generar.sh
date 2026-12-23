@@ -31,6 +31,11 @@ ff "${video[@]}" -c:v libx265 -preset ultrafast -x265-params log-level=error -ta
   -c:a aac -shortest hevc.mp4
 ff -display_rotation 90 -i horizontal.mp4 -c copy rotado.mp4
 ff -i horizontal.mp4 -c copy -an sin-audio.mp4
+# Tonos distintos en cada pista, para reconocerlas después de mezclar.
+ff -f lavfi -i "testsrc2=s=640x360:r=25:d=6" -f lavfi -i "sine=f=440:r=48000:d=6" -f lavfi -i "sine=f=880:r=48000:d=6" \
+  -map 0 -map 1 -map 2 -metadata:s:a:0 language=spa -metadata:s:a:1 title=Comentarios \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac dos-audios.mkv
+ff -f lavfi -i "sine=f=2000:r=44100:d=4" -c:a flac musica.flac
 # Más de un minuto, para el aviso de Stories.
 ff -f lavfi -i "testsrc2=s=640x360:r=10:d=65" -f lavfi -i "sine=d=65" -c:a aac -c:v libx264 -preset ultrafast -pix_fmt yuv420p largo.mp4
 node ../dsd.mjs
