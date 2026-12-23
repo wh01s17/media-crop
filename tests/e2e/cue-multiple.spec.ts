@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { exportAlbum, joinedHash, media, pcmHash, probe, withoutPickers } from './helpers';
+import { exportAlbum, joinedHash, media, pcmHash, probe, withoutPickers, temporaryNames } from './helpers';
 
 const track = (number: number, title: string, time: string) =>
   `TRACK 0${number} AUDIO\nTITLE "${title}"\nINDEX 01 ${time}\n`;
@@ -24,13 +24,7 @@ const read = (name: string) => ({
 const choose = (page: Page) => page.getByLabel('Elige un video o un audio');
 const title = (page: Page, number: number) => page.getByLabel(`Título de la pista ${number}`);
 
-const temporaryFiles = (page: Page) =>
-  page.evaluate(async () => {
-    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
-    let count = 0;
-    for await (const _ of folder.keys()) count++;
-    return count;
-  });
+const temporaryFiles = async (page: Page) => (await temporaryNames(page)).length;
 
 test.beforeEach(async ({ page }) => {
   await withoutPickers(page);
@@ -193,13 +187,7 @@ test('acepta todo arrastrado a la vez', async ({ page }) => {
 
 test('cambiar entre partes no las vuelve a convertir', async ({ page }) => {
   // Cada conversión de WV crea un temporal con otro nombre.
-  const names = () =>
-    page.evaluate(async () => {
-      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
-      const list: string[] = [];
-      for await (const name of folder.keys()) list.push(name);
-      return list.sort();
-    });
+  const names = () => temporaryNames(page);
   await choose(page).setInputFiles([
     side(1, 'Uno', 'Dos', '00:02:13'),
     renamed('s16.wv', 'Disco [2LP] pt.1.wv'),

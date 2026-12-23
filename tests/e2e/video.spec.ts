@@ -84,7 +84,7 @@ for (const [file, size] of [
 
 test('el formato libre exporta el tamaño del marco', async ({ page }, info) => {
   await openFile(page, 'horizontal.mp4');
-  await page.getByText('Libre').click();
+  await page.getByText('Libre', { exact: true }).click();
   await expect(page.getByTestId('output-size')).toHaveText('Se exporta a 1920×1080');
   await drag(page, 'Lado derecho', -150, 0);
   const text = (await page.getByTestId('output-size').textContent())!;
@@ -119,7 +119,7 @@ test('avisa de la duración y de la pérdida de nitidez', async ({ page }) => {
   await openFile(page, 'largo.mp4');
   await expect(page.getByRole('note')).toContainText('clips de 60 s');
   await expect(page.getByTestId('output-size')).toContainText('pierde nitidez');
-  await page.getByText('Reels').click();
+  await page.getByRole('group', { name: 'Redes sociales' }).getByText('Reels').click();
   await expect(page.getByRole('note')).toBeHidden();
   await page.getByLabel('Formato').selectOption('mp3');
   await expect(page.getByTestId('crop')).toBeHidden();

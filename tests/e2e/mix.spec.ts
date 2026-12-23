@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { media, openFile, probe, useDownloads } from './helpers';
+import { level, media, openFile, probe, useDownloads } from './helpers';
 
 async function exportVideo(page: Page, info: TestInfo) {
   await page.getByLabel('Inicio', { exact: true }).fill('1');
@@ -14,22 +13,6 @@ async function exportVideo(page: Page, info: TestInfo) {
   const path = info.outputPath('salida.mp4');
   await (await download).saveAs(path);
   return path;
-}
-
-/** Amplitud de un tono entre dos instantes de una pista de audio. */
-function level(path: string, frequency: number, from: number, to: number, stream = 0) {
-  const raw = execFileSync(
-    'ffmpeg',
-    ['-nostdin', '-v', 'error', '-i', path, '-map', `0:a:${stream}`, '-af', 'pan=mono|c0=c0', '-ar', '48000', '-f', 'f32le', '-'],
-    { maxBuffer: 1 << 28 },
-  );
-  const samples = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)).subarray(from * 48_000, to * 48_000);
-  let [re, im] = [0, 0];
-  samples.forEach((value, i) => {
-    re += value * Math.cos((2 * Math.PI * frequency * i) / 48_000);
-    im += value * Math.sin((2 * Math.PI * frequency * i) / 48_000);
-  });
-  return (2 * Math.hypot(re, im)) / samples.length;
 }
 
 const lane = (page: Page, name: string) => page.getByRole('group', { name });

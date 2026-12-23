@@ -67,3 +67,30 @@ export function joinedHash(paths: string[], info: TestInfo) {
   execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...inputs, '-filter_complex', filter, '-c:a', 'pcm_s32le', joined]);
   return pcmHash(joined);
 }
+
+/** Temporales de todas las pestañas: cada una tiene su carpeta. */
+export const temporaryNames = (page: Page) =>
+  page.evaluate(async () => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('temp');
+    const list: string[] = [];
+    for await (const folder of root.values()) {
+      if (folder.kind === 'directory') for await (const name of (folder as FileSystemDirectoryHandle).keys()) list.push(name);
+    }
+    return list.sort();
+  });
+
+/** Amplitud de un tono entre dos instantes de una pista de audio. */
+export function level(path: string, frequency: number, from: number, to: number, stream = 0) {
+  const raw = execFileSync(
+    'ffmpeg',
+    ['-nostdin', '-v', 'error', '-i', path, '-map', `0:a:${stream}`, '-af', 'pan=mono|c0=c0', '-ar', '48000', '-f', 'f32le', '-'],
+    { maxBuffer: 1 << 28 },
+  );
+  const samples = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)).subarray(from * 48_000, to * 48_000);
+  let [re, im] = [0, 0];
+  samples.forEach((value, i) => {
+    re += value * Math.cos((2 * Math.PI * frequency * i) / 48_000);
+    im += value * Math.sin((2 * Math.PI * frequency * i) / 48_000);
+  });
+  return (2 * Math.hypot(re, im)) / samples.length;
+}
