@@ -15,8 +15,9 @@ type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFile
 
 const STORY = { width: 1080, height: 1920 };
 
-const defaultOutput = ({ video, audio, container }: MediaInfo): OutputKind => {
+const defaultOutput = ({ video, audio, container, dsd }: MediaInfo): OutputKind => {
   if (video) return 'mp4';
+  if (dsd) return 'flac';
   if (container === 'WavPack') return 'wv';
   if (audio?.codec === 'flac') return 'flac';
   if (audio?.codec === 'mp3') return 'mp3';
@@ -85,12 +86,12 @@ export const useProject = defineStore('project', () => {
     clearResult();
   }
 
-  async function open(selected: File) {
+  async function open(selected: File, sampleRate?: number) {
     if (status.value !== 'idle') return;
     close();
     file.value = selected;
     await run('opening', async (signal) => {
-      const opened = await client.open(selected, { onProgress, signal });
+      const opened = await client.open(selected, sampleRate, { onProgress, signal });
       info.value = opened.info;
       previewUrl.value = URL.createObjectURL(opened.preview ?? selected);
       start.value = 0;

@@ -18,6 +18,6 @@ export const errorMessages: Record<ErrorCode, string> = {
 
 export const warningMessages: Record<MediaWarning, string> = {
   INT32_REDUCED: 'El audio es de 32 bits enteros y se exportará a 24 bits.',
-  DSD_CONVERTED: 'El audio es DSD y se ha convertido a PCM. No es una copia exacta.',
+  DSD_CONVERTED: 'El audio es DSD y se ha convertido a PCM para editarlo. No es una copia exacta del original.',
   HYBRID_LOSSY: 'Es un WavPack híbrido: se usa su versión con pérdida.',
 };

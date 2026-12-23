@@ -45,7 +45,7 @@ function onDrop(event: DragEvent) {
     <input
       type="file"
       multiple
-      accept="video/*,audio/*,.mkv,.flac,.wv,.cue"
+      accept="video/*,audio/*,.mkv,.flac,.wv,.dsf,.dff,.cue"
       aria-label="Elige un video o un audio"
       class="sr-only"
       @change="onFile"

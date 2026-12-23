@@ -26,6 +26,12 @@ function onCue(event: Event) {
   input.value = '';
 }
 
+const kilohertz = (rate: number) => `${(rate / 1000).toLocaleString('es')} kHz`;
+const reducedDecibels = computed(() => {
+  const gain = project.info?.audio?.gain ?? 1;
+  return gain < 1 ? (-20 * Math.log10(gain)).toLocaleString('es', { maximumFractionDigits: 1 }) : null;
+});
+
 /** Atajos globales, salvo cuando se escribe o se usa un control. */
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement;
@@ -86,6 +92,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <p v-for="warning in project.info?.warnings" :key="warning" class="rounded-lg border px-4 py-3">
         {{ warningMessages[warning] }}
       </p>
+      <p v-if="reducedDecibels" class="rounded-lg border px-4 py-3">
+        El original supera el volumen máximo de PCM. Se exportará {{ reducedDecibels }} dB más bajo para que no
+        distorsione.
+      </p>
+      <label v-if="project.info?.dsd" class="flex flex-wrap items-center gap-3">
+        <span class="label">Frecuencia de conversión</span>
+        <span class="relative">
+          <select
+            :value="project.info.audio?.sampleRate"
+            class="field w-full appearance-none pr-9"
+            :disabled="project.status !== 'idle'"
+            @change="cue.convertDsd(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="rate in project.info.dsd.outputRates" :key="rate" :value="rate" class="bg-card">
+              {{ kilohertz(rate) }}
+            </option>
+          </select>
+          <ChevronDown
+            class="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 opacity-50"
+            aria-hidden="true"
+          />
+        </span>
+        <span class="text-muted-foreground">Al cambiarla se vuelve a convertir el archivo.</span>
+      </label>
       <MediaPreview />
       <Waveform />
     </div>

@@ -133,6 +133,29 @@ export const useCue = defineStore('cue', () => {
     tracks.value = planTracks(file, sampleRate, Math.round(info.duration * sampleRate));
   }
 
+  /** Vuelve a convertir un DSD a otra frecuencia sin perder el corte, el CUE ni los títulos editados. */
+  async function convertDsd(sampleRate: number) {
+    const { file, start, end, output } = project;
+    if (!file || project.status !== 'idle') return;
+    const saved = { bytes: bytes.value, sheet: sheet.value, fileIndex: fileIndex.value, tracks: tracks.value };
+    await project.open(file, sampleRate);
+    if (!project.info) return;
+    project.setStart(start);
+    project.setEnd(end);
+    project.output = output;
+    if (!saved.sheet) return;
+    bytes.value = saved.bytes;
+    sheet.value = saved.sheet;
+    fileIndex.value = saved.fileIndex;
+    attempt(plan);
+    tracks.value.forEach((track, index) => {
+      const previous = saved.tracks[index];
+      if (!previous) return;
+      const { title, performer, selected } = previous;
+      Object.assign(track, { title, performer, selected });
+    });
+  }
+
   function chooseFile(index: number) {
     fileIndex.value = index;
     attempt(plan);
@@ -225,6 +248,6 @@ export const useCue = defineStore('cue', () => {
 
   return {
     sheet, encoding, fileIndex, tracks, album, waiting, conflicts, selected, nameMismatch, canExport,
-    openFiles, setEncoding, chooseFile, listen, exportTracks, answer, clear,
+    openFiles, setEncoding, chooseFile, convertDsd, listen, exportTracks, answer, clear,
   };
 });
