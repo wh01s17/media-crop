@@ -1,0 +1,39 @@
+{
+  "name": "media-crop",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check:lines": "node scripts/check-lines.mjs",
+    "fixtures": "bash tests/fixtures/generar.sh",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test": "pnpm check:lines && pnpm test:unit && pnpm test:e2e"
+  },
+  "dependencies": {
+    "@audio/decode-wavpack": "2.0.0",
+    "@audio/encode-wavpack": "1.0.2",
+    "@mediabunny/aac-encoder": "1.66.8",
+    "@mediabunny/flac-encoder": "1.66.8",
+    "@mediabunny/mp3-encoder": "1.66.8",
+    "client-zip": "^2.6.0",
+    "mediabunny": "1.66.8",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "wavesurfer.js": "^8.1.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
+  }
+}
