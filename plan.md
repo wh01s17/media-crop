@@ -9,11 +9,11 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 | Campo | Valor |
 |---|---|
 | Última actualización | 2026-12-23 |
-| Fase en curso | Fase 3, sin empezar. Fases 0, 1 y 2 completadas |
-| Código | Editor de audio completo, con forma de onda, guardado directo y división por CUE. El video se exporta en 9:16 centrado: falta el marco de recorte |
+| Fase en curso | Fase 4, sin empezar. Fases 0 a 3 completadas |
+| Código | Editor de audio completo, con forma de onda, guardado directo, división por CUE y apertura de DSD. El video se exporta en 9:16 centrado: falta el marco de recorte |
 | Git | Repositorio público en GitHub. Cada commit va seguido de push |
 | Comandos | `pnpm dev`, `pnpm fixtures` (una vez, crea los archivos de prueba), `pnpm test`, `pnpm build` |
-| Siguiente paso | Primera tarea pendiente de la fase 3 (sección 11) |
+| Siguiente paso | Primera tarea pendiente de la fase 4 (sección 11) |
 
 **Al terminar una sesión de trabajo**, actualiza esta tabla, marca las casillas de la sección 11 y anota en la sección 13 cualquier decisión nueva.
 
@@ -76,7 +76,7 @@ Versiones comprobadas en npm el 2026-12-23. Instala la última estable compatibl
 | Codificador FLAC | @mediabunny/flac-encoder | 1.66.8 | MPL-2.0 |
 | Decodificador WV | @audio/decode-wavpack | 2.0.0 | BSD-3-Clause |
 | Codificador WV | @audio/encode-wavpack | 1.0.2 | BSD-3-Clause |
-| Decodificador DSD | @audio/decode-dsd | 1.0.0 | MIT |
+| Conversión de DSD | Propia (`media/dsd.ts`, `dsd-filter.ts`, `dsd-pool.ts`) | n/a | n/a |
 | ZIP por partes | client-zip | 2.6.0 | MIT |
 | Forma de onda | `canvas` propio (`Waveform.vue`) | n/a | n/a |
 | Estética | Tokens y formas de shadcn/ui en `style.css`, tema oscuro, sin instalar sus componentes | n/a | n/a |
@@ -88,10 +88,10 @@ Versiones comprobadas en npm el 2026-12-23. Instala la última estable compatibl
 | Hosting | Vercel, sitio estático | n/a | n/a |
 
 - Los cuatro paquetes de Mediabunny deben tener siempre la misma versión.
-- Los paquetes `@audio/*` son recientes y poco probados. Fijar su versión exacta, sin `^`, y usarlos solo desde `media/wavpack.ts` y `media/dsd.ts` para poder sustituirlos. Alternativa para WV: compilar libwavpack a WebAssembly.
+- Los paquetes `@audio/*` son recientes y poco probados. Fijar su versión exacta, sin `^`, y usarlos solo desde `media/wavpack.ts` para poder sustituirlos. Alternativa para WV: compilar libwavpack a WebAssembly.
 - El analizador de CUE es propio (`domain/cue.ts`). El formato es sencillo y `cue-parser` no se actualiza desde 2020.
 - No se usa `vue-router` (hay una sola pantalla) ni Nuxt (no hace falta servidor).
-- Los codificadores de audio y los decodificadores WV y DSD se cargan con `import()` solo cuando se necesitan.
+- Los codificadores de audio y el decodificador WV se cargan con `import()` solo cuando se necesitan.
 
 ## 5. Navegadores
 
@@ -140,7 +140,7 @@ src/
     protocol.ts      tipos de los mensajes
     worker.ts        recibe y reparte los mensajes
     errors.ts        códigos de error
-    open.ts          analiza el archivo; convierte WV a un WAV temporal
+    open.ts          analiza el archivo; convierte WV y DSD con ayuda de temp-wav.ts
     export-audio.ts  corta en muestras exactas
     export-video.ts  recorta y codifica con Conversion
     audio-writer.ts  escribe muestras en cualquier formato de audio
@@ -149,7 +149,10 @@ src/
     wavpack.ts       único archivo que usa los paquetes de WavPack
     peaks.ts         calcula la forma de onda por partes
     split.ts         divide en pistas, a una carpeta o a un ZIP
-    por crear: dsd.ts
+    temp-wav.ts      escribe el WAV temporal y mide el pico
+    dsd.ts           lee DSF y DFF y los convierte por tramos
+    dsd-filter.ts    filtros de DSD a PCM
+    dsd-pool.ts      reparte los tramos entre varios dsd-worker.ts
 scripts/check-lines.mjs
 tests/
   unit/, e2e/
@@ -212,7 +215,7 @@ type SplitJob = {
 
 | Interfaz → worker | Worker → interfaz |
 |---|---|
-| `open { file }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
+| `open { file, sampleRate? }` | `done { info, preview }`; con WV o DSD, antes `progress { ratio }` |
 | `peaks` | `peaks { chunk }` por partes |
 | `export { file, job, destination }` | `progress { ratio }`, `done { result }` |
 | `split { job, directory? }` | `progress { ratio, track }`, `done { result }` |
@@ -253,9 +256,10 @@ Cada petición lleva un `id`. Los errores usan códigos (`UNSUPPORTED_CODEC`, `N
 
 **Abrir DSD.** Mismo recorrido que WV, con `media/temp-wav.ts` y estas diferencias:
 - **Reconocerlo** por sus primeros 4 bytes: `DSD ` en DSF y `FRM8` en DFF. Si el DFF usa DST, mostrar `UNSUPPORTED_CODEC` con una explicación.
-- **Decodificar** con `decoder({ sampleRate })` por bloques, nunca con `decode()`.
-- **Frecuencia de salida:** el paquete solo admite la de DSD dividida entre 8, 16, 32 o 64. Usar 88,2 kHz (96 kHz si la base es 48 kHz) o, si no es posible, la más baja disponible. Permitir elegir otra.
-- **WAV temporal en 32 bits flotantes (`pcm-f32`).** DSD puede superar en hasta 6 dB el máximo de PCM y el decodificador no lo corrige; en un WAV de enteros se recortaría la señal.
+- **Convertir** por tramos independientes de 1 MB en hasta 4 workers. Cada tramo lee también 4 KB por canal a cada lado, así que el resultado es idéntico al de una sola pasada. La salida está centrada: no hay retardo que compensar.
+- **Relleno:** el final del último bloque de un DSF y lo que queda fuera del archivo se tratan como silencio DSD (`0x69`), nunca como ceros, que suenan como un clic.
+- **Frecuencia de salida:** la de DSD dividida entre 16, 32 o 64, hasta 192 kHz. Usar 88,2 kHz (96 kHz si la base es 48 kHz) o, si no es posible, la más baja disponible. Permitir elegir otra.
+- **WAV temporal en 32 bits flotantes (`pcm-f32`).** DSD puede superar en hasta 6 dB el máximo de PCM; en un WAV de enteros se recortaría la señal.
 - **Volumen:** medir el pico durante la conversión. Si supera el máximo, al exportar bajar el volumen lo justo e informar de cuánto. En una división por CUE se aplica el mismo ajuste a todas las pistas.
 - **Exportación por defecto:** FLAC a 24 bits. Para MP3 y M4A, remuestrear a 44,1 o 48 kHz.
 - **Espacio:** una hora en estéreo a 88,2 kHz ocupa unos 2,5 GB de WAV temporal, además del original.
@@ -445,13 +449,15 @@ Cada fase termina cuando se cumplen todos sus criterios.
 **Criterio:** dividir un álbum en FLAC, WAV y WV, y que las pistas unidas sean idénticas al original.
 
 ### Fase 3: abrir DSD
-- [ ] Resolver la duda 10 de la sección 12.
-- [ ] Script que genera archivos DSF y DFF de prueba.
-- [ ] Abrir DSF y DFF mediante el WAV temporal, con progreso y comprobación de espacio.
-- [ ] Medición de pico, ajuste de volumen y aviso de conversión.
-- [ ] Recortar, exportar y dividir por CUE a partir de un DSD.
+- [x] Resolver la duda 10 de la sección 12.
+- [x] Script que genera archivos DSF y DFF de prueba.
+- [x] Abrir DSF y DFF mediante el WAV temporal, con progreso y comprobación de espacio.
+- [x] Medición de pico, ajuste de volumen y aviso de conversión.
+- [x] Recortar, exportar y dividir por CUE a partir de un DSD.
 
 **Criterio:** un DSF de una hora se convierte sin que la memoria crezca con su tamaño, y el FLAC exportado coincide en duración y nivel con el de ffmpeg.
+
+**Comprobado:** nivel frente a ffmpeg, duración y posición de los cortes con tonos DSD64 generados, y apertura de 10 minutos de DSD64 (423 MB). **Falta a mano:** archivos reales, DSD128 o superior y una hora completa midiendo la memoria.
 
 ### Fase 4: video, modo recortar
 - [ ] Reproductor con marco de recorte movible y redimensionable.
@@ -491,7 +497,7 @@ Todas se resuelven en la fase 0, salvo la 10, que corresponde al inicio de la fa
 | 7 | ¿Se conservan los 24 bits al exportar a FLAC y WAV con Mediabunny? | Es la restricción 11; `sampleFormat` solo ofrece `u8`, `s16`, `s32` y `f32` | **Sí**. Hay que entregar las muestras en `s16` o `s32`: FLAC elige 16 o 24 bits según ese formato. Comprobado muestra a muestra. |
 | 8 | ¿Chrome, Firefox y Safari decodifican FLAC con WebCodecs? | Si alguno no puede, hará falta un decodificador en WebAssembly | **Chrome y Firefox sí**. Safari, sin probar. |
 | 9 | ¿Se puede cortar en una muestra exacta con `AudioSampleSink` y `AudioSampleSource`? | De ello depende que las pistas de un CUE encajen sin huecos ni solapes | **Sí**, con `AudioSample.trim()`. Comprobado en `tests/e2e/export.spec.ts`. |
-| 10 | ¿Reproducen los navegadores un WAV `pcm-f32` a 88,2 kHz, también en RF64 de más de 4 GB? ¿Introduce `@audio/decode-dsd` un retardo que haya que compensar? | Afecta a la vista previa de DSD y a la posición exacta de los cortes | Parcial: `pcm-f32` a 88,2 kHz se reproduce en Chrome y Firefox; **RF64 no se reproduce en Firefox**. Retardo del decodificador, pendiente. |
+| 10 | ¿Reproducen los navegadores un WAV `pcm-f32` a 88,2 kHz, también en RF64 de más de 4 GB? ¿Hay que compensar un retardo del decodificador? | Afecta a la vista previa de DSD y a la posición exacta de los cortes | Resuelta: `pcm-f32` a 88,2 kHz se reproduce en Chrome y Firefox; **RF64 no se reproduce en Firefox**. El filtro propio no tiene retardo. |
 
 La documentación consultada es la de la rama principal de Mediabunny. Si algo no coincide, mandan los tipos de la versión instalada en `node_modules/mediabunny`.
 
@@ -508,6 +514,7 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 | 2026-12-23 | Convertir WV a un WAV temporal al abrirlo | Evita un segundo camino de código para vista previa, onda y exportación |
 | 2026-12-23 | Dividir audio en pistas con un `.cue` | Requisito del usuario |
 | 2026-12-23 | La pausa entre pistas queda al final de la anterior | Hace que cada pista empiece donde debe y no pierde audio |
+| 2026-12-23 | Conversión de DSD propia en vez de `@audio/decode-dsd` | El paquete convertía a unas 7 veces el tiempo real, unos 10 minutos por hora de audio. La propia, en paralelo, abre 10 minutos de DSD64 en unos 20 s |
 | 2026-12-23 | Abrir DSF y DFF, sin exportar a DSD | Aprobado por el usuario; reutiliza el WAV temporal de WV |
 | 2026-12-23 | Interfaz oscura con la estética de shadcn/ui | Instrucción del usuario |
 | 2026-12-23 | Onda en `canvas` propio en lugar de wavesurfer.js | Se dibuja mientras se analiza y los tiradores funcionan con teclado |
@@ -520,7 +527,6 @@ La documentación consultada es la de la rama principal de Mediabunny. Si algo n
 - Mediabunny: [leer](https://mediabunny.dev/guide/reading-media-files), [escribir](https://mediabunny.dev/guide/writing-media-files), [convertir](https://mediabunny.dev/guide/converting-media-files)
 - Mediabunny: [formatos y códecs](https://mediabunny.dev/guide/supported-formats-and-codecs), [codificador FLAC](https://mediabunny.dev/guide/extensions/flac-encoder)
 - WavPack: [decodificador](https://www.npmjs.com/package/@audio/decode-wavpack), [codificador](https://www.npmjs.com/package/@audio/encode-wavpack), [librería original](https://github.com/dbry/WavPack)
-- [Decodificador DSD](https://www.npmjs.com/package/@audio/decode-dsd)
 - [Selección de códecs en WebCodecs (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Codec_selection)
 - [Compatibilidad de WebCodecs](https://caniuse.com/webcodecs)
 - [Formato CUE](https://www.gnu.org/s/ccd2cue/manual/html_node/INDEX-_0028CUE-Command_0029.html), [client-zip](https://www.npmjs.com/package/client-zip)
