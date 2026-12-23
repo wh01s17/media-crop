@@ -11,6 +11,16 @@ type Pending = {
 
 type Options = Pick<Pending, 'onProgress' | 'onPeaks'> & { signal?: AbortSignal };
 
+const keys = new WeakMap<File, number>();
+let nextKey = 1;
+
+/** El worker recibe copias de cada `File`: necesita un número para saber que es el mismo. */
+export function fileKey(file: File) {
+  const key = keys.get(file) ?? nextKey++;
+  keys.set(file, key);
+  return key;
+}
+
 /** Única puerta de la interfaz hacia el worker multimedia. */
 class MediaClient {
   private readonly worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -33,8 +43,18 @@ class MediaClient {
     };
   }
 
-  open(file: File, sampleRate?: number, options?: Options) {
-    return this.send((id) => ({ type: 'open', id, file, sampleRate }), options) as Promise<OpenResult>;
+  open(file: File, { sampleRate, keep }: { sampleRate?: number; keep?: boolean }, options?: Options) {
+    const key = fileKey(file);
+    return this.send((id) => ({ type: 'open', id, file, key, sampleRate, keep }), options) as Promise<OpenResult>;
+  }
+
+  prepare(file: File, sampleRate: number | undefined, signal: AbortSignal) {
+    const key = fileKey(file);
+    return this.send((id) => ({ type: 'prepare', id, file, key, sampleRate }), { signal }) as Promise<undefined>;
+  }
+
+  release() {
+    return this.send((id) => ({ type: 'release', id })) as Promise<undefined>;
   }
 
   inspect(file: File, sampleRate?: number, options?: Options) {

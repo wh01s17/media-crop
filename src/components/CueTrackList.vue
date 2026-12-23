@@ -51,7 +51,7 @@ watch(
         <Disc3 class="size-4" aria-hidden="true" />
         Dividir en pistas
       </h2>
-      <button type="button" class="button button-ghost" @click="cue.clear()">
+      <button type="button" class="button button-ghost" :disabled="project.status !== 'idle'" @click="cue.clear()">
         <X aria-hidden="true" />
         Quitar CUE
       </button>

@@ -8,7 +8,12 @@ export type Destination =
   | { type: 'file'; handle: FileSystemFileHandle };
 
 export type Request =
-  | { type: 'open'; id: number; file: File; sampleRate?: number }
+  /** Con `keep` se conservan los demás audios abiertos, que son del mismo álbum. */
+  | { type: 'open'; id: number; file: File; key: number; sampleRate?: number; keep?: boolean }
+  /** Abre un audio del álbum en segundo plano, para que después esté listo. */
+  | { type: 'prepare'; id: number; file: File; key: number; sampleRate?: number }
+  /** Cierra todos los audios menos el del editor. */
+  | { type: 'release'; id: number }
   /** Datos de otro audio sin cambiar el que está abierto. */
   | { type: 'inspect'; id: number; file: File; sampleRate?: number }
   | { type: 'peaks'; id: number }

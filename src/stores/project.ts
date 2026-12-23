@@ -6,7 +6,7 @@ import { isValidTrim } from '../domain/trim';
 import type { AudioFormat, ExportJob, MediaInfo } from '../domain/types';
 import { mediaClient as client } from '../media/client';
 import { MediaError, type ErrorCode } from '../media/errors';
-import type { Destination, PeaksChunk } from '../media/protocol';
+import type { Destination, OpenResult, PeaksChunk } from '../media/protocol';
 
 export type OutputKind = 'mp4' | AudioFormat;
 export type Peaks = { data: Float32Array; ready: number; total: number };
@@ -40,6 +40,8 @@ export const useProject = defineStore('project', () => {
   const output = ref<OutputKind>('mp4');
   let controller: AbortController | undefined;
   let peaksController: AbortController | undefined;
+  /** Ondas ya calculadas de los audios del álbum abierto. */
+  const knownPeaks = new Map<File, { sampleRate?: number; peaks: Peaks }>();
 
   const trim = computed(() => ({ start: start.value, end: end.value }));
   const validTrim = computed(() => !!info.value && isValidTrim(trim.value, info.value.duration));
@@ -83,25 +85,49 @@ export const useProject = defineStore('project', () => {
     info.value = undefined;
     peaks.value = undefined;
     file.value = undefined;
+    knownPeaks.clear();
     clearResult();
   }
 
-  async function open(selected: File, sampleRate?: number) {
+  async function open(selected: File) {
     if (status.value !== 'idle') return;
     close();
     file.value = selected;
     await run('opening', async (signal) => {
-      const opened = await client.open(selected, sampleRate, { onProgress, signal });
-      info.value = opened.info;
-      previewUrl.value = URL.createObjectURL(opened.preview ?? selected);
-      start.value = 0;
-      end.value = opened.info.duration;
+      const opened = await client.open(selected, {}, { onProgress, signal });
+      show(selected, opened);
       output.value = defaultOutput(opened.info);
     });
-    if (info.value?.audio?.canDecode) void loadPeaks();
   }
 
-  async function loadPeaks() {
+  /**
+   * Cambia a otro audio del mismo álbum, o al mismo a otra frecuencia. Hasta que está listo
+   * sigue el anterior, que se conserva si falla. Devuelve si se ha cambiado.
+   */
+  async function swap(selected: File, sampleRate?: number) {
+    if (status.value !== 'idle') return false;
+    let changed = false;
+    await run('opening', async (signal) => {
+      show(selected, await client.open(selected, { sampleRate, keep: true }, { onProgress, signal }));
+      changed = true;
+    });
+    return changed;
+  }
+
+  function show(selected: File, opened: OpenResult) {
+    peaksController?.abort();
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+    file.value = selected;
+    info.value = opened.info;
+    previewUrl.value = URL.createObjectURL(opened.preview ?? selected);
+    start.value = 0;
+    end.value = opened.info.duration;
+    const known = knownPeaks.get(selected);
+    peaks.value = known && known.sampleRate === opened.info.audio?.sampleRate ? known.peaks : undefined;
+    if (opened.info.audio?.canDecode && !peaks.value) void loadPeaks(selected, opened.info.audio.sampleRate);
+  }
+
+  async function loadPeaks(source: File, sampleRate: number) {
     peaksController = new AbortController();
     const { signal } = peaksController;
     const onPeaks = ({ total, offset, data }: PeaksChunk) => {
@@ -113,6 +139,7 @@ export const useProject = defineStore('project', () => {
     };
     try {
       await client.peaks(onPeaks, signal);
+      if (!signal.aborted && peaks.value) knownPeaks.set(source, { sampleRate, peaks: peaks.value });
     } catch (cause) {
       if (!signal.aborted) fail(cause);
     }
@@ -170,6 +197,6 @@ export const useProject = defineStore('project', () => {
 
   return {
     file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, output, validTrim, canExport,
-    open, close, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
+    open, swap, close, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
   };
 });

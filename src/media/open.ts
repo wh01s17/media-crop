@@ -9,7 +9,7 @@ import { decodeWavpack, readWavpackHeader } from './wavpack';
 
 export type OpenedMedia = { input: Input; info: MediaInfo; preview?: File };
 
-type OpenOptions = {
+export type OpenOptions = {
   onProgress: (ratio: number) => void;
   signal: AbortSignal;
   /** Frecuencia de salida, solo para DSD. */

@@ -54,8 +54,9 @@ export type SplitTrack = {
 
 /** Pistas de un mismo audio, ordenadas y sin solapes. */
 export type SplitPart = {
-  /** Sin archivo, el audio abierto en el editor. */
-  file?: File;
+  file: File;
+  /** Identifica el archivo ante el worker. */
+  key: number;
   /** Frecuencia con la que se calcularon los límites; en DSD, también la de conversión. */
   sampleRate: number;
   tracks: SplitTrack[];

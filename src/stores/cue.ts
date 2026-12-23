@@ -16,7 +16,7 @@ import {
 import { estimateBytes } from '../domain/estimate';
 import { albumFolder, trackFileNames } from '../domain/filename';
 import type { MediaInfo, SplitJob } from '../domain/types';
-import { mediaClient } from '../media/client';
+import { fileKey, mediaClient } from '../media/client';
 import { MediaError } from '../media/errors';
 import { usePlayer } from './player';
 import { useProject } from './project';
@@ -66,7 +66,12 @@ export const useCue = defineStore('cue', () => {
   );
   const canExport = computed(() => project.status === 'idle' && selected.value.length > 0);
 
+  let preparing: AbortController | undefined;
+
   function clear() {
+    preparing?.abort();
+    // Durante una exportación aún se usan; se cerrarán al abrir otro archivo.
+    if (sources.value.length > 1 && project.status === 'idle') void mediaClient.release();
     raw.value = [];
     sheet.value = undefined;
     tracks.value = [];
@@ -264,22 +269,30 @@ export const useCue = defineStore('cue', () => {
       if (unknown.length > 0 && !project.error)
         project.fail(new MediaError('CUE_MISMATCH', `El CUE no nombra ${unknown.join(', ')}. Elígelo junto al archivo que le corresponde.`));
     });
+    void prepareOthers();
+  }
+
+  /** Convierte los demás audios en segundo plano: así cambiar de uno a otro es inmediato. */
+  async function prepareOthers() {
+    preparing?.abort();
+    preparing = new AbortController();
+    const { signal } = preparing;
+    for (const [index, source] of sources.value.entries()) {
+      if (!source || index === currentIndex.value) continue;
+      // Si falla, el error se mostrará cuando se necesite ese audio.
+      await mediaClient.prepare(source.file, source.info.audio!.sampleRate, signal).catch(() => {});
+      if (signal.aborted) return;
+    }
   }
 
   /** Abre otro audio del CUE, o el mismo a otra frecuencia, sin perder los títulos editados. */
   async function reopen(index: number, file: File, sampleRate?: number) {
-    const { output } = project;
     keepSheet = true;
     try {
-      await project.open(file, sampleRate);
+      if (!(await project.swap(file, sampleRate))) return false;
     } finally {
       keepSheet = false;
     }
-    if (!project.info) {
-      clear();
-      return false;
-    }
-    project.output = output;
     if (index !== -1) attempt(() => place(index, openedSource()));
     return true;
   }
@@ -351,8 +364,7 @@ export const useCue = defineStore('cue', () => {
       parts: sources.value.flatMap((source, index) => {
         const own = planned.filter(({ fileIndex }) => fileIndex === index).map(({ track }) => track);
         if (!source || own.length === 0) return [];
-        const file = index === currentIndex.value ? undefined : source.file;
-        return [{ file, sampleRate: source.info.audio!.sampleRate, tracks: own }];
+        return [{ file: source.file, key: fileKey(source.file), sampleRate: source.info.audio!.sampleRate, tracks: own }];
       }),
     };
   }

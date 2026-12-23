@@ -119,8 +119,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         </span>
         <span class="text-muted-foreground">Al cambiarla se vuelve a convertir el archivo.</span>
       </label>
-      <MediaPreview />
-      <Waveform />
+      <MediaPreview :key="project.previewUrl" />
+      <Waveform :key="`onda-${project.previewUrl}`" />
     </div>
 
     <form class="flex flex-wrap items-end gap-4 border-t p-6" @submit.prevent="project.exportFile()">

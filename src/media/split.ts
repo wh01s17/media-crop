@@ -2,7 +2,8 @@ import { AudioSampleSink, type AudioSample } from 'mediabunny';
 import type { SplitJob, SplitTrack } from '../domain/types';
 import { createAudioWriter } from './audio-writer';
 import { MediaError, toMediaError } from './errors';
-import { openMedia, type OpenedMedia } from './open';
+import type { MediaLibrary } from './library';
+import type { OpenedMedia } from './open';
 import { openSink, removeTemp, sinkFor, type ByteSink } from './target';
 
 type OnProgress = (ratio: number, track?: number) => void;
@@ -10,54 +11,36 @@ type OpenTrack = (track: SplitTrack) => Promise<ByteSink>;
 type Finished = { track: SplitTrack; blob?: Blob };
 type Source = { media: OpenedMedia; tracks: SplitTrack[] };
 
-export type SplitContext = {
-  /** Audio abierto en el editor; lo usan las partes que no traen archivo propio. */
-  current: OpenedMedia;
-  onProgress: OnProgress;
-  signal: AbortSignal;
-};
-
-async function disposeSource({ input, preview }: OpenedMedia) {
-  input.dispose();
-  if (preview) await removeTemp(preview.name);
-}
+export type SplitContext = { library: MediaLibrary; onProgress: OnProgress; signal: AbortSignal };
 
 /**
  * Abre todos los audios antes de cortar. Con WV y DSD ocupa lo mismo que un solo archivo
  * con el álbum entero, y permite aplicar a todas las pistas el mismo ajuste de volumen.
  */
-async function openSources(job: SplitJob, { current, onProgress, signal }: SplitContext) {
+async function openSources({ parts }: SplitJob, { library, onProgress, signal }: SplitContext) {
   const sources: Source[] = [];
-  const opened: OpenedMedia[] = [];
-  const close = async () => void (await Promise.all(opened.map(disposeSource)));
-  try {
-    for (const [index, { file, sampleRate, tracks }] of job.parts.entries()) {
-      signal.throwIfAborted();
-      let media = current;
-      if (file) {
-        const report = (ratio: number) => onProgress((index + ratio) / job.parts.length / 2);
-        media = await openMedia(file, { onProgress: report, signal, sampleRate }).catch((error) => {
-          const { code, message } = toMediaError(error);
-          throw new MediaError(code, `${file.name}: ${message}`);
-        });
-        opened.push(media);
-      }
-      const { audio } = media.info;
-      if (!audio) throw new MediaError('NO_AUDIO_TRACK', file?.name);
-      if (!audio.canDecode) throw new MediaError('UNSUPPORTED_CODEC', file?.name);
-      // Los límites de las pistas están en muestras: con otra frecuencia no valdrían.
-      if (audio.sampleRate !== sampleRate) throw new MediaError('UNKNOWN', `Frecuencia inesperada: ${audio.sampleRate} Hz`);
-      sources.push({ media, tracks });
-    }
-  } catch (error) {
-    await close();
-    throw error;
+  let converted = false;
+  for (const [index, { file, key, sampleRate, tracks }] of parts.entries()) {
+    const report = (ratio: number) => {
+      converted = true;
+      onProgress((index + ratio) / parts.length / 2);
+    };
+    const media = await library.get(key, file, { onProgress: report, signal, sampleRate }).catch((error) => {
+      const { code, message } = toMediaError(error);
+      throw new MediaError(code, `${file.name}: ${message}`);
+    });
+    const { audio } = media.info;
+    if (!audio) throw new MediaError('NO_AUDIO_TRACK', file.name);
+    if (!audio.canDecode) throw new MediaError('UNSUPPORTED_CODEC', file.name);
+    // Los límites de las pistas están en muestras: con otra frecuencia no valdrían.
+    if (audio.sampleRate !== sampleRate) throw new MediaError('UNKNOWN', `Frecuencia inesperada: ${audio.sampleRate} Hz`);
+    sources.push({ media, tracks });
   }
-  return { sources, converted: opened.some(({ preview }) => preview), close };
+  return { sources, converted };
 }
 
 async function* splitTracks(job: SplitJob, openTrack: OpenTrack, context: SplitContext): AsyncGenerator<Finished> {
-  const { sources, converted, close } = await openSources(job, context);
+  const { sources, converted } = await openSources(job, context);
   const base = converted ? 0.5 : 0;
   const seconds = ({ media, tracks }: Source) =>
     (tracks.at(-1)!.endSample - tracks[0]!.startSample) / media.info.audio!.sampleRate;
@@ -66,17 +49,13 @@ async function* splitTracks(job: SplitJob, openTrack: OpenTrack, context: SplitC
   let elapsed = 0;
   let firstTrack = 0;
 
-  try {
-    for (const source of sources) {
-      const share = seconds(source);
-      const onProgress: OnProgress = (ratio, track = 1) =>
-        context.onProgress(base + ((1 - base) * (elapsed + ratio * share)) / total, firstTrack + track);
-      yield* splitSource(source, job, gain, openTrack, onProgress, context.signal);
-      elapsed += share;
-      firstTrack += source.tracks.length;
-    }
-  } finally {
-    await close();
+  for (const source of sources) {
+    const share = seconds(source);
+    const onProgress: OnProgress = (ratio, track = 1) =>
+      context.onProgress(base + ((1 - base) * (elapsed + ratio * share)) / total, firstTrack + track);
+    yield* splitSource(source, job, gain, openTrack, onProgress, context.signal);
+    elapsed += share;
+    firstTrack += source.tracks.length;
   }
 }
 

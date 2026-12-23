@@ -2,7 +2,8 @@ import { isValidTrim } from '../domain/trim';
 import { MediaError, toMediaError } from './errors';
 import { exportAudio } from './export-audio';
 import { exportVideo } from './export-video';
-import { inspectMedia, openMedia, type OpenedMedia } from './open';
+import { MediaLibrary } from './library';
+import { inspectMedia, type OpenedMedia } from './open';
 import { computePeaks } from './peaks';
 import type { ExportResult, OpenResult, Request, Response } from './protocol';
 import { splitToDirectory, splitToZip } from './split';
@@ -11,6 +12,8 @@ import { clearTemp, openSink } from './target';
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const send = (response: Response) => scope.postMessage(response);
 const running = new Map<number, AbortController>();
+const library = new MediaLibrary();
+/** Audio del editor. */
 let current: OpenedMedia | undefined;
 
 scope.onmessage = ({ data }: MessageEvent<Request>) => {
@@ -50,14 +53,19 @@ async function handle(
   switch (request.type) {
     case 'open':
       return open(request, onProgress, signal);
+    case 'prepare':
+      await library.get(request.key, request.file, { onProgress, signal, sampleRate: request.sampleRate });
+      return undefined;
+    case 'release':
+      await library.clear(current);
+      return undefined;
     case 'inspect':
       return { info: await inspectMedia(request.file, { onProgress, signal, sampleRate: request.sampleRate }) };
     case 'export':
       return exportJob(request, onProgress, signal);
     case 'split': {
       const { job, directory } = request;
-      if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
-      const context = { current, onProgress, signal };
+      const context = { library, onProgress, signal };
       if (!directory) return { blob: await splitToZip(job, context) };
       await splitToDirectory(job, directory, context);
       return {};
@@ -70,14 +78,17 @@ async function handle(
 }
 
 async function open(
-  { file, sampleRate }: Extract<Request, { type: 'open' }>,
+  { file, key, sampleRate, keep }: Extract<Request, { type: 'open' }>,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
 ): Promise<OpenResult> {
-  current?.input.dispose();
-  current = undefined;
-  await clearTemp();
-  current = await openMedia(file, { onProgress, signal, sampleRate });
+  if (!keep) {
+    current = undefined;
+    await library.clear();
+    await clearTemp();
+  }
+  // Si falla o se cancela, sigue abierto el anterior.
+  current = await library.get(key, file, { onProgress, signal, sampleRate });
   return { info: current.info, preview: current.preview };
 }
 
