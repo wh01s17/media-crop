@@ -1,6 +1,7 @@
 {
   "name": "media-crop",
   "private": true,
+  "license": "MIT",
   "version": "0.0.0",
   "type": "module",
   "scripts": {
@@ -16,14 +17,15 @@
   "dependencies": {
     "@audio/decode-wavpack": "2.0.0",
     "@audio/encode-wavpack": "1.0.2",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@lucide/vue": "^1.94.0",
     "@mediabunny/aac-encoder": "1.66.8",
     "@mediabunny/flac-encoder": "1.66.8",
     "@mediabunny/mp3-encoder": "1.66.8",
     "client-zip": "^2.6.0",
     "mediabunny": "1.66.8",
     "pinia": "^4.1.1",
-    "vue": "^3.5.48",
-    "wavesurfer.js": "^8.1.5"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

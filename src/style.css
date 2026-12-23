@@ -1,1 +1,108 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/geist';
+
+/* Tokens y formas de shadcn/ui, tema neutro oscuro. */
+@theme {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --color-background: oklch(0.145 0 0);
+  --color-foreground: oklch(0.985 0 0);
+  --color-card: oklch(0.205 0 0);
+  --color-primary: oklch(0.922 0 0);
+  --color-primary-foreground: oklch(0.205 0 0);
+  --color-secondary: oklch(0.269 0 0);
+  --color-muted-foreground: oklch(0.708 0 0);
+  --color-destructive: oklch(0.704 0.191 22.216);
+  --color-border: oklch(1 0 0 / 10%);
+  --color-input: oklch(1 0 0 / 15%);
+  --color-ring: oklch(0.708 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-sm text-foreground antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  progress {
+    @apply h-2 w-full appearance-none overflow-clip rounded-full border-0 bg-secondary;
+  }
+
+  /* Cada navegador necesita su propia regla: agrupadas, ambas se ignoran. */
+  progress::-webkit-progress-bar {
+    background: transparent;
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--color-primary);
+    transition: inline-size 0.2s;
+  }
+
+  progress::-moz-progress-bar {
+    background: var(--color-primary);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border bg-card shadow-sm;
+  }
+
+  .label {
+    @apply font-medium;
+  }
+
+  .field {
+    @apply h-9 rounded-md border border-input bg-input/30 px-3 shadow-xs transition-colors aria-invalid:border-destructive;
+  }
+
+  /* Campo dentro de una tabla: solo muestra el borde al usarlo. */
+  .cell {
+    @apply h-9 w-full min-w-24 rounded-md border border-transparent bg-transparent px-2 transition-colors placeholder:text-muted-foreground/60 hover:border-input focus:border-input;
+  }
+
+  .button {
+    @apply inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-input/30 px-4 font-medium whitespace-nowrap shadow-xs transition-colors hover:bg-input/50 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .button-main {
+    @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90;
+  }
+
+  .button-ghost {
+    @apply border-transparent bg-transparent shadow-none hover:bg-secondary;
+  }
+
+  .button-icon {
+    @apply w-9 px-0;
+  }
+
+  .button svg {
+    @apply size-4;
+  }
+}
+
+/* Zonas táctiles más cómodas en móvil. */
+@media (pointer: coarse) {
+  .button,
+  .field {
+    height: 2.75rem;
+  }
+
+  .button-icon {
+    width: 2.75rem;
+  }
+}
