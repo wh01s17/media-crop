@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, ZoomIn, ZoomOut } from '@lucide/vue';
+import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { formatTime } from '../domain/time';
-import { MIN_VIEW_SECONDS, panView, zoomView, type View } from '../domain/view';
+import { MIN_VIEW_SECONDS } from '../domain/view';
 import { useCue } from '../stores/cue';
 import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
+import { useTimeline } from '../stores/timeline';
+import { drawWave, prepareCanvas } from './draw-wave';
 
-const HEIGHT = 180;
 const MIN_SELECTION = 0.01;
 
 const project = useProject();
 const player = usePlayer();
 const cue = useCue();
+const timeline = useTimeline();
 /** Límites entre pistas, en segundos. */
 const divisions = computed(() =>
   cue.tracks
@@ -23,18 +26,11 @@ const divisions = computed(() =>
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const strip = useTemplateRef<HTMLElement>('strip');
 const width = ref(0);
-const duration = computed(() => project.info?.duration ?? 0);
-const view = ref<View>({ start: 0, end: duration.value });
-const span = computed(() => view.value.end - view.value.start);
-const zoomed = computed(() => span.value < duration.value - 1e-6);
-
-const percent = (seconds: number) => ((seconds - view.value.start) / span.value) * 100;
-const timeAt = (clientX: number) => {
-  const box = strip.value!.getBoundingClientRect();
-  const ratio = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-  return view.value.start + ratio * span.value;
-};
-const visible = (seconds: number) => seconds >= view.value.start - 1e-9 && seconds <= view.value.end + 1e-9;
+const { duration, view, span, zoomed } = storeToRefs(timeline);
+const { percent, visible, pan, zoom } = timeline;
+/** Sin sonido no hay onda que mostrar: basta una tira para elegir el corte. */
+const height = computed(() => (project.info?.audio ? 180 : 72));
+const timeAt = (clientX: number) => Math.min(view.value.end, Math.max(view.value.start, timeline.timeAt(clientX, strip.value!)));
 
 const handles = computed(() => [
   { side: 'start' as const, label: 'Tirador de inicio', value: project.start, min: 0, max: project.end },
@@ -72,13 +68,6 @@ function onPointerMove(event: PointerEvent) {
   else move(dragging, timeAt(event.clientX));
 }
 
-const zoom = (factor: number, anchor = player.time) => {
-  const center = visible(anchor) ? anchor : (view.value.start + view.value.end) / 2;
-  view.value = zoomView(view.value, factor, center, duration.value);
-};
-
-const pan = (seconds: number) => (view.value = panView(view.value, seconds, duration.value));
-
 const tools = computed(() => [
   { label: 'Atrás', icon: ChevronLeft, disabled: view.value.start <= 0, run: () => pan(-span.value / 2) },
   { label: 'Adelante', icon: ChevronRight, disabled: view.value.end >= duration.value, run: () => pan(span.value / 2) },
@@ -88,29 +77,14 @@ const tools = computed(() => [
     label: 'Ver todo',
     icon: Maximize2,
     disabled: !zoomed.value,
-    run: () => (view.value = { start: 0, end: duration.value }),
+    run: timeline.showAll,
   },
 ]);
-
-function onWheel(event: WheelEvent) {
-  if (event.ctrlKey || event.metaKey) {
-    event.preventDefault();
-    zoom(Math.exp(event.deltaY * 0.005), timeAt(event.clientX));
-  } else if (zoomed.value && (event.deltaX || event.shiftKey)) {
-    event.preventDefault();
-    const delta = event.deltaX || event.deltaY;
-    view.value = panView(view.value, (delta / width.value) * span.value, duration.value);
-  }
-}
 
 function draw() {
   const element = canvas.value;
   if (!element || !width.value) return;
-  const ratio = window.devicePixelRatio;
-  element.width = Math.round(width.value * ratio);
-  element.height = Math.round(HEIGHT * ratio);
-  const context = element.getContext('2d')!;
-  context.scale(ratio, ratio);
+  const context = prepareCanvas(element, width.value, height.value);
 
   const styles = getComputedStyle(element);
   const color = (name: string) => styles.getPropertyValue(`--color-${name}`);
@@ -122,31 +96,14 @@ function draw() {
   piece(from, to, color('secondary'), color('foreground'), 1);
   piece(to, width.value, 'transparent', color('muted-foreground'), 0.4);
 
-  function piece(left: number, right: number, background: string, wave: string, opacity: number) {
+  function piece(left: number, right: number, background: string, color: string, opacity: number) {
     if (right <= left) return;
     context.globalAlpha = opacity;
     context.fillStyle = background;
-    context.fillRect(left, 0, right - left, HEIGHT);
-    context.fillStyle = wave;
-    const peaks = project.peaks;
-    const middle = HEIGHT / 2;
-    for (let column = Math.floor(left); column < right; column++) {
-      let low = 0;
-      let high = 0;
-      if (peaks) {
-        const perPixel = (span.value / width.value / duration.value) * peaks.total;
-        const first = Math.floor((view.value.start / duration.value) * peaks.total + column * perPixel);
-        const last = Math.min(peaks.ready, Math.max(first + 1, Math.ceil(first + perPixel)));
-        for (let i = first; i < last; i++) {
-          low = Math.min(low, peaks.data[i * 2]!);
-          high = Math.max(high, peaks.data[i * 2 + 1]!);
-        }
-      }
-      const y = middle - high * (HEIGHT / 2 - 10);
-      const height = Math.max(1, (high - low) * (HEIGHT / 2 - 10));
-      const start = Math.max(left, column);
-      context.fillRect(start, y, Math.min(right, column + 1) - start, height);
-    }
+    context.fillRect(left, 0, right - left, height.value);
+    context.fillStyle = color;
+    const wave = { peaks: project.peaks, duration: duration.value, view: view.value, width: width.value, height: height.value };
+    drawWave(context, wave, left, right);
     context.globalAlpha = 1;
   }
 }
@@ -156,17 +113,9 @@ const scheduleDraw = () => {
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(draw);
 };
-watch([() => project.start, () => project.end, () => project.peaks, view, width], scheduleDraw);
+watch([() => project.start, () => project.end, () => project.peaks, view, width, height], scheduleDraw);
 // `triggerRef` avisa de los picos nuevos aunque el objeto sea el mismo.
 watch(() => project.peaks?.ready, scheduleDraw);
-
-// Al reproducir con zoom, la vista sigue al cabezal.
-watch(
-  () => player.time,
-  (time) => {
-    if (player.playing && !visible(time)) view.value = panView(view.value, time - view.value.start, duration.value);
-  },
-);
 
 const observer = new ResizeObserver(([entry]) => (width.value = entry!.contentRect.width));
 onMounted(() => observer.observe(strip.value!));
@@ -182,12 +131,12 @@ onBeforeUnmount(() => {
       <div
         ref="strip"
         class="relative touch-pan-y rounded-md bg-background select-none"
-        :style="{ height: `${HEIGHT}px` }"
+        :style="{ height: `${height}px` }"
         @pointerdown="onPointerDown($event, 'seek')"
         @pointermove="onPointerMove"
         @pointerup="dragging = undefined"
         @pointercancel="dragging = undefined"
-        @wheel="onWheel"
+        @wheel="timeline.onWheel"
       >
         <canvas ref="canvas" class="absolute inset-0 size-full" aria-hidden="true" />
         <template v-for="{ number, time } in divisions" :key="number">

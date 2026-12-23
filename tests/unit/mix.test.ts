@@ -1,6 +1,17 @@
 import type { AudioSample } from 'mediabunny';
 import { describe, expect, it } from 'vitest';
-import { isUntouched, laneTime, softClip, type Lane } from '../../src/domain/mix';
+import {
+  isUntouched,
+  laneTime,
+  moveLane,
+  slipLane,
+  snap,
+  softClip,
+  toMixLane,
+  trimLaneEnd,
+  trimLaneStart,
+  type Lane,
+} from '../../src/domain/mix';
 import { MIX_RATE, StereoReader } from '../../src/media/resample';
 
 /** Pista simulada, en bloques de tamaño irregular como los de un códec. */
@@ -66,8 +77,34 @@ describe('mezcla', () => {
     expect(softClip(1.2)).toBeGreaterThan(softClip(1));
   });
 
-  it('sitúa el audio añadido dentro del corte', () => {
-    const lane = { at: 2, from: 10, duration: 15 };
+  it('mueve y recorta el audio sin salirse de lo que dura', () => {
+    const clip = { at: 2, from: 10, to: 15, duration: 60 };
+    expect(moveLane(-3, 20)).toEqual({ at: 0 });
+    expect(moveLane(25, 20).at).toBeLessThan(20);
+    expect(trimLaneStart(clip, 3)).toEqual({ at: 3, from: 11 });
+    expect(trimLaneStart(clip, -5)).toEqual({ at: 0, from: 8 });
+    expect(trimLaneStart({ ...clip, from: 1 }, 0)).toEqual({ at: 1, from: 0 });
+    expect(trimLaneStart(clip, 99).from).toBeCloseTo(14.99);
+    expect(trimLaneEnd(clip, 4)).toEqual({ to: 12 });
+    expect(trimLaneEnd(clip, 999)).toEqual({ to: 60 });
+    expect(trimLaneEnd(clip, 0).to).toBeCloseTo(10.01);
+    expect(slipLane(clip, 30)).toEqual({ from: 30, to: 35 });
+    expect(slipLane(clip, 99)).toEqual({ from: 55, to: 60 });
+    expect(slipLane(clip, -1)).toEqual({ from: 0, to: 5 });
+  });
+
+  it('se pega al objetivo más próximo dentro de la tolerancia', () => {
+    expect([1.95, 2.2, 2, 5].map((value) => snap(value, [0, 2, 2.1], 0.15))).toEqual([2, 2.1, 2, 5]);
+  });
+
+  it('al exportar pasa del tiempo del video al del corte', () => {
+    const lane = { at: 2, from: 10, to: 15, volume: 1, track: 1, name: 'a' } as Lane;
+    expect(toMixLane(lane, { start: 1, end: 9 })).toMatchObject({ at: 1, from: 10, to: 15 });
+    expect(toMixLane(lane, { start: 3.5, end: 9 })).toMatchObject({ at: 0, from: 11.5, to: 15 });
+  });
+
+  it('sitúa el audio añadido en el video', () => {
+    const lane = { at: 2, from: 10, to: 15 };
     expect([1.9, 2, 4, 6.9, 7].map((time) => laneTime(lane, time))).toEqual([null, 10, 12, expect.closeTo(14.9), null]);
   });
 

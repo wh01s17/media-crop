@@ -10,14 +10,18 @@ const SEND_EVERY_MS = 150;
 /** Reduce el audio a pares mínimo y máximo por tramo, y descarta las muestras. */
 export async function computePeaks(
   { input, info }: OpenedMedia,
+  trackNumber: number | undefined,
   onChunk: (chunk: PeaksChunk) => void,
   signal: AbortSignal,
 ) {
-  const track = await input.getPrimaryAudioTrack();
-  if (!track || !info.audio) throw new MediaError('NO_AUDIO_TRACK');
-  if (!info.audio.canDecode) throw new MediaError('UNSUPPORTED_CODEC', info.audio.codec ?? '');
+  const track = trackNumber
+    ? (await input.getAudioTracks()).find(({ number }) => number === trackNumber)
+    : await input.getPrimaryAudioTrack();
+  if (!track) throw new MediaError('NO_AUDIO_TRACK');
+  if (!(await track.canDecode())) throw new MediaError('UNSUPPORTED_CODEC', (await track.getCodec()) ?? '');
 
-  const { sampleRate, channels } = info.audio;
+  const sampleRate = await track.getSampleRate();
+  const channels = await track.getNumberOfChannels();
   const perSecond = Math.min(PEAKS_PER_SECOND, MAX_PEAKS / info.duration);
   const total = Math.ceil(info.duration * perSecond);
   const data = new Float32Array(total * 2);

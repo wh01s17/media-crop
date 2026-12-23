@@ -222,7 +222,7 @@ export const useProject = defineStore('project', () => {
   const cancel = () => controller?.abort();
 
   return {
-    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, output, preset, crop, cropRatio, videoOutput, enlarged, validTrim, canExport,
+    file, info, previewUrl, peaks, status, progress, progressTrack, error, result, start, end, trim, output, preset, crop, cropRatio, videoOutput, enlarged, validTrim, canExport,
     open, swap, close, setPreset, setStart, setEnd, exportFile, cancel, run, fail, onProgress,
   };
 });

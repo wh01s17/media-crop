@@ -72,10 +72,13 @@ async function handle(
       await splitToDirectory(job, directory, context);
       return {};
     }
-    case 'peaks':
-      if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
-      await computePeaks(current, (chunk) => send({ type: 'peaks', id: request.id, chunk }), signal);
+    case 'peaks': {
+      const { id, file, key, track } = request;
+      const media = file ? await library.get(key!, file, { onProgress, signal }) : current;
+      if (!media) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
+      await computePeaks(media, track, (chunk) => send({ type: 'peaks', id, chunk }), signal);
       return undefined;
+    }
   }
 }
 

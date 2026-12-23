@@ -7,6 +7,8 @@ import type { OpenedMedia } from './open';
 import { MIX_RATE, StereoReader } from './resample';
 
 const BLOCK_FRAMES = 4800;
+/** Entrada y salida suaves de los audios añadidos, para que el corte no chasquee. */
+const FADE_SECONDS = 0.005;
 
 type Reader = { lane: MixLane; reader: StereoReader };
 type Options = {
@@ -33,7 +35,8 @@ async function openLane(lane: MixLane, { current, library, signal, trim }: Optio
 
   // Las pistas del video siguen su corte; las añadidas tienen su propio inicio.
   const start = lane.file ? lane.from : trim.start;
-  const end = start + (trim.end - trim.start) - (lane.file ? lane.at : 0);
+  const rest = start + (trim.end - trim.start) - (lane.file ? lane.at : 0);
+  const end = lane.file ? Math.min(lane.to, rest) : rest;
   const margin = 0.1;
   const samples = new AudioSampleSink(track).samples(Math.max(0, start - margin), Math.max(start, end) + margin);
   return { lane, reader: new StereoReader(samples, await track.getSampleRate()) };
@@ -47,7 +50,11 @@ async function renderLane({ lane, reader }: Reader, trim: Trim, time: number, co
   const clipTime = time + silent / MIX_RATE;
   const source = await reader.read(lane.file ? clipTime - lane.at + lane.from : trim.start + clipTime, count - silent);
   source.forEach((plane, channel) => {
-    for (let i = 0; i < plane.length; i++) planes[channel]![silent + i] = plane[i]! * lane.volume;
+    for (let i = 0; i < plane.length; i++) {
+      const position = clipTime + i / MIX_RATE - lane.at;
+      const edge = lane.file ? Math.min(position, lane.to - lane.from - position) / FADE_SECONDS : 1;
+      planes[channel]![silent + i] = plane[i]! * lane.volume * Math.max(0, Math.min(1, edge));
+    }
   });
   return planes;
 }

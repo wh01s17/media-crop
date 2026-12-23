@@ -20,8 +20,10 @@ export type MixLane = {
   /** Número de pista del video, desde 1. */
   track: number;
   volume: number;
+  /** Segundo del corte en que entra. Solo en archivos, igual que `from` y `to`. */
   at: number;
   from: number;
+  to: number;
   name: string;
   language?: string;
 };

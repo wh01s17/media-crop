@@ -16,7 +16,8 @@ export type Request =
   | { type: 'release'; id: number }
   /** Datos de otro audio sin cambiar el que está abierto. */
   | { type: 'inspect'; id: number; file: File; sampleRate?: number }
-  | { type: 'peaks'; id: number }
+  /** Sin archivo, el del editor; sin número de pista, la principal. */
+  | { type: 'peaks'; id: number; file?: File; key?: number; track?: number }
   | { type: 'export'; id: number; job: ExportJob; destination: Destination }
   /** Sin carpeta de destino se devuelve un ZIP. */
   | { type: 'split'; id: number; job: SplitJob; directory?: FileSystemDirectoryHandle }
