@@ -30,6 +30,38 @@ export type AudioJob = {
 
 export type ExportJob = VideoJob | AudioJob;
 
+export type TrackTags = {
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumArtist?: string;
+  genre?: string;
+  /** Año o fecha ISO, tal como viene en el CUE. */
+  date?: string;
+  disc?: number;
+  trackNumber: number;
+  tracksTotal: number;
+};
+
+export type SplitTrack = {
+  /** Incluido. */
+  startSample: number;
+  /** Excluido. */
+  endSample: number;
+  fileName: string;
+  tags: TrackTags;
+};
+
+/** Divide un audio en pistas ordenadas y sin solapes. */
+export type SplitJob = {
+  kind: 'split';
+  format: AudioFormat;
+  bitrate?: number;
+  /** Carpeta dentro del ZIP. */
+  folder: string;
+  tracks: SplitTrack[];
+};
+
 export type MediaInfo = {
   /** Contenedor original, por ejemplo `MP4` o `WavPack`. */
   container: string;

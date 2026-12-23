@@ -1,0 +1,196 @@
+import type { SplitTrack, TrackTags } from './types';
+
+export const CUE_FRAMES_PER_SECOND = 75;
+/** Un inicio más corto que esto suele ser silencio, no una pista oculta. */
+const HIDDEN_TRACK_SECONDS = 2;
+
+export type CueTrack = {
+  number: number;
+  title: string;
+  performer: string;
+  isrc: string;
+  /** INDEX 01, en cuadros CUE. */
+  start: number;
+};
+
+export type CueFile = { name: string; tracks: CueTrack[] };
+
+export type CueSheet = {
+  title: string;
+  performer: string;
+  genre: string;
+  date: string;
+  disc?: number;
+  files: CueFile[];
+  /** Números de las pistas que no son de audio. */
+  skipped: number[];
+};
+
+export class CueError extends Error {
+  constructor(
+    readonly code: 'INVALID_CUE' | 'CUE_MISMATCH',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CueError';
+  }
+}
+
+export const CUE_ENCODINGS = [
+  ['utf-8', 'Unicode (UTF-8)'],
+  ['utf-16le', 'Unicode (UTF-16)'],
+  ['windows-1252', 'Europa occidental'],
+  ['windows-1250', 'Europa central'],
+  ['windows-1251', 'Cirílico'],
+  ['windows-1253', 'Griego'],
+  ['windows-1254', 'Turco'],
+  ['shift_jis', 'Japonés'],
+  ['gb18030', 'Chino simplificado'],
+  ['big5', 'Chino tradicional'],
+  ['euc-kr', 'Coreano'],
+] as const;
+
+/** Muchos CUE no declaran su codificación: BOM, UTF-8 estricto y, si falla, Windows-1252. */
+export function detectCueEncoding(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return 'utf-8';
+  } catch {
+    return 'windows-1252';
+  }
+}
+
+const unquote = (text: string) => /^"(.*)"$/.exec(text)?.[1] ?? text;
+
+function parseIndexTime(text: string): number | null {
+  const match = /^(\d+):(\d{1,2}):(\d{1,2})$/.exec(text);
+  if (!match) return null;
+  const [minutes, seconds, frames] = match.slice(1).map(Number) as [number, number, number];
+  if (seconds >= 60 || frames >= CUE_FRAMES_PER_SECOND) return null;
+  return (minutes * 60 + seconds) * CUE_FRAMES_PER_SECOND + frames;
+}
+
+export function parseCue(text: string): CueSheet {
+  const sheet: CueSheet = { title: '', performer: '', genre: '', date: '', files: [], skipped: [] };
+  let file: CueFile | undefined;
+  let track: CueTrack | undefined;
+  let isAudio = true;
+
+  text.split(/\r\n|\r|\n/).forEach((line, lineIndex) => {
+    const [, command = '', rest = ''] = /^\s*(\S+)\s*(.*?)\s*$/.exec(line) ?? [];
+    switch (command.toUpperCase()) {
+      case 'FILE':
+        file = { name: /^"(.*)"/.exec(rest)?.[1] ?? rest.replace(/\s+\S+$/, ''), tracks: [] };
+        sheet.files.push(file);
+        break;
+      case 'TRACK': {
+        const [number = '', type = ''] = rest.split(/\s+/);
+        isAudio = type.toUpperCase() === 'AUDIO';
+        track = { number: Number.parseInt(number, 10) || 0, title: '', performer: '', isrc: '', start: 0 };
+        if (!isAudio) sheet.skipped.push(track.number);
+        break;
+      }
+      case 'TITLE':
+        (track ?? sheet).title = unquote(rest);
+        break;
+      case 'PERFORMER':
+        (track ?? sheet).performer = unquote(rest);
+        break;
+      case 'ISRC':
+        if (track) track.isrc = unquote(rest);
+        break;
+      case 'INDEX': {
+        const [index = '', time = ''] = rest.split(/\s+/);
+        // La pista pertenece al archivo donde está su INDEX 01, no a donde se declara.
+        if (Number(index) !== 1 || !track || !isAudio) break;
+        const start = parseIndexTime(time);
+        if (start === null) throw new CueError('INVALID_CUE', `Línea ${lineIndex + 1}: el tiempo «${time}» no es válido.`);
+        if (!file) throw new CueError('INVALID_CUE', 'No indica a qué archivo de audio corresponde.');
+        track.start = start;
+        file.tracks.push(track);
+        break;
+      }
+      case 'REM': {
+        const [, key = '', value = ''] = /^(\S+)\s+(.*)$/.exec(rest) ?? [];
+        if (key.toUpperCase() === 'GENRE') sheet.genre = unquote(value);
+        else if (key.toUpperCase() === 'DATE') sheet.date = unquote(value);
+        else if (key.toUpperCase() === 'DISCNUMBER') sheet.disc = Number.parseInt(unquote(value), 10) || undefined;
+      }
+    }
+  });
+
+  sheet.files = sheet.files.filter(({ tracks }) => tracks.length > 0);
+  if (sheet.files.length === 0) throw new CueError('INVALID_CUE', 'No contiene ninguna pista de audio.');
+  return sheet;
+}
+
+const stem = (name: string) =>
+  name
+    .replace(/^.*[\\/]/, '')
+    .replace(/\.[^.]+$/, '')
+    .normalize('NFC')
+    .toLowerCase();
+
+/** Compara sin extensión: es habitual que el CUE diga `.wav` y el audio sea `.flac`. */
+export const findCueFile = (sheet: CueSheet, audioName: string) =>
+  sheet.files.findIndex(({ name }) => stem(name) === stem(audioName));
+
+export type PlannedTrack = {
+  number: number;
+  title: string;
+  performer: string;
+  isrc: string;
+  startSample: number;
+  endSample: number;
+  selected: boolean;
+};
+
+/** Cada pista va de su INDEX 01 al de la siguiente; la última llega al final del audio. */
+export function planTracks({ tracks }: CueFile, sampleRate: number, totalSamples: number): PlannedTrack[] {
+  const starts = tracks.map(({ start }) => Math.round((start * sampleRate) / CUE_FRAMES_PER_SECOND));
+  const planned = tracks.map(({ start: _, ...track }, index) => {
+    const startSample = starts[index]!;
+    if (startSample >= totalSamples)
+      throw new CueError('CUE_MISMATCH', `La pista ${track.number} empieza después de que acabe el audio.`);
+    const endSample = starts[index + 1] ?? totalSamples;
+    if (endSample <= startSample)
+      throw new CueError('CUE_MISMATCH', `La pista ${tracks[index + 1]!.number} no empieza después de la ${track.number}.`);
+    return { ...track, startSample, endSample: Math.min(endSample, totalSamples), selected: true };
+  });
+  const lead = starts[0]!;
+  if (lead > 0)
+    planned.unshift({
+      number: 0,
+      title: 'Antes de la primera pista',
+      performer: '',
+      isrc: '',
+      startSample: 0,
+      endSample: lead,
+      selected: lead >= HIDDEN_TRACK_SECONDS * sampleRate,
+    });
+  return planned;
+}
+
+export type Album = Pick<CueSheet, 'title' | 'performer' | 'genre' | 'date' | 'disc'>;
+
+export function trackTags(track: PlannedTrack, album: Album, total: number): TrackTags {
+  return {
+    title: track.title || undefined,
+    artist: track.performer || album.performer || undefined,
+    album: album.title || undefined,
+    albumArtist: album.performer || undefined,
+    genre: album.genre || undefined,
+    date: album.date || undefined,
+    disc: album.disc,
+    trackNumber: track.number,
+    tracksTotal: total,
+  };
+}
+
+export const toSplitTrack = (track: PlannedTrack, fileName: string, tags: TrackTags): SplitTrack => ({
+  startSample: track.startSample,
+  endSample: track.endSample,
+  fileName,
+  tags,
+});

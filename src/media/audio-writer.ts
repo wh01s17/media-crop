@@ -8,9 +8,10 @@ import {
   Quality,
   WavOutputFormat,
   type AudioCodec,
+  type MetadataTags,
   type OutputFormat,
 } from 'mediabunny';
-import type { AudioFormat, BitDepth } from '../domain/types';
+import type { AudioFormat, BitDepth, TrackTags } from '../domain/types';
 import { ensureAudioEncoder } from './encoders';
 import { sinkTarget, type ByteSink } from './target';
 import { createWavpackEncoder } from './wavpack';
@@ -23,6 +24,7 @@ export type WriterOptions = {
   bitrate?: number;
   /** Muestras previstas; decide si el WAV necesita RF64 y fija la duración del WV. */
   totalFrames: number;
+  tags?: TrackTags;
 };
 
 export interface AudioWriter {
@@ -40,6 +42,11 @@ const sampleFormat = (depth: BitDepth) => (depth === 16 ? 's16' : depth === 24 ?
 
 export const createAudioWriter = (sink: ByteSink, options: WriterOptions): Promise<AudioWriter> =>
   options.format === 'wv' ? createWavpackWriter(sink, options) : createContainerWriter(sink, options);
+
+function containerTags({ disc, date, ...tags }: TrackTags): MetadataTags {
+  const parsed = date ? new Date(date) : undefined;
+  return { ...tags, discNumber: disc, date: parsed && !Number.isNaN(parsed.getTime()) ? parsed : undefined };
+}
 
 async function createContainerWriter(sink: ByteSink, options: WriterOptions): Promise<AudioWriter> {
   const { format, sampleRate, channels, bitDepth, bitrate = 192_000 } = options;
@@ -79,6 +86,7 @@ async function createContainerWriter(sink: ByteSink, options: WriterOptions): Pr
     }),
   });
   output.addAudioTrack(source);
+  if (options.tags) output.setMetadataTags(containerTags(options.tags));
   await output.start();
 
   const sampleType = lossy ? 'f32' : sampleFormat(bitDepth);
@@ -104,8 +112,8 @@ async function createContainerWriter(sink: ByteSink, options: WriterOptions): Pr
 }
 
 async function createWavpackWriter(sink: ByteSink, options: WriterOptions): Promise<AudioWriter> {
-  const { sampleRate, channels, bitDepth, totalFrames } = options;
-  const encoder = await createWavpackEncoder({ sampleRate, channels, bitDepth });
+  const { sampleRate, channels, bitDepth, totalFrames, tags } = options;
+  const encoder = await createWavpackEncoder({ sampleRate, channels, bitDepth, tags });
   let position = 0;
 
   const append = async (bytes: Uint8Array) => {

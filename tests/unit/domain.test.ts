@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { centeredCrop, cropToPixels, toEven } from '../../src/domain/crop';
 import { estimateBytes } from '../../src/domain/estimate';
+import { formatTime, parseTime } from '../../src/domain/time';
 import { isValidTrim, trimToFrames } from '../../src/domain/trim';
+import { panView, zoomView } from '../../src/domain/view';
 import { parseWavpackHeader } from '../../src/media/wavpack';
 
 const story = { width: 1080, height: 1920 };
@@ -71,5 +73,30 @@ describe('cabecera de WavPack', () => {
   it('rechaza otros archivos', () => {
     expect(parseWavpackHeader(new Uint8Array(32))).toBeNull();
     expect(parseWavpackHeader(new Uint8Array(3))).toBeNull();
+  });
+});
+
+describe('tiempos', () => {
+  it('da formato', () => {
+    expect(formatTime(83.5)).toBe('1:23.500');
+    expect(formatTime(3723.0004)).toBe('1:02:03.000');
+    expect(formatTime(59.9996)).toBe('1:00.000');
+    expect(formatTime(5, 0)).toBe('0:05');
+  });
+
+  it('interpreta lo que se escribe', () => {
+    expect(['1.2345', '1:23,5', '1:02:03', ' 90 '].map(parseTime)).toEqual([1.2345, 83.5, 3723, 90]);
+    expect(['', 'abc', '1:2:3:4', '-5', '1.5:20'].map(parseTime)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe('vista de la línea de tiempo', () => {
+  it('acerca sin mover el punto de referencia', () => {
+    expect(zoomView({ start: 0, end: 100 }, 0.5, 20, 100)).toEqual({ start: 10, end: 60 });
+  });
+
+  it('no sale del archivo', () => {
+    expect(zoomView({ start: 50, end: 100 }, 10, 60, 100)).toEqual({ start: 0, end: 100 });
+    expect(panView({ start: 80, end: 90 }, 50, 100)).toEqual({ start: 90, end: 100 });
   });
 });

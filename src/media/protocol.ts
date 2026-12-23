@@ -1,4 +1,4 @@
-import type { ExportJob, MediaInfo } from '../domain/types';
+import type { ExportJob, MediaInfo, SplitJob } from '../domain/types';
 import type { ErrorCode } from './errors';
 
 /** Dónde escribe el worker el resultado. */
@@ -9,7 +9,10 @@ export type Destination =
 
 export type Request =
   | { type: 'open'; id: number; file: File }
+  | { type: 'peaks'; id: number }
   | { type: 'export'; id: number; job: ExportJob; destination: Destination }
+  /** Sin carpeta de destino se devuelve un ZIP. */
+  | { type: 'split'; id: number; job: SplitJob; directory?: FileSystemDirectoryHandle }
   | { type: 'cancel'; id: number };
 
 export type OpenResult = {
@@ -18,10 +21,14 @@ export type OpenResult = {
   preview?: File;
 };
 
+/** Pares mínimo y máximo de los tramos que empiezan en `offset`. */
+export type PeaksChunk = { total: number; offset: number; data: Float32Array<ArrayBuffer> };
+
 /** Sin `blob` cuando se escribió directamente en el archivo del usuario. */
 export type ExportResult = { blob?: Blob };
 
 export type Response =
-  | { type: 'progress'; id: number; ratio: number }
-  | { type: 'done'; id: number; result: OpenResult | ExportResult }
+  | { type: 'progress'; id: number; ratio: number; track?: number }
+  | { type: 'peaks'; id: number; chunk: PeaksChunk }
+  | { type: 'done'; id: number; result: OpenResult | ExportResult | undefined }
   | { type: 'error'; id: number; code: ErrorCode; detail: string };

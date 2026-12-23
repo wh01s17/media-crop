@@ -35,7 +35,10 @@ class MemorySink implements ByteSink {
 }
 
 class FileSink implements ByteSink {
-  constructor(private readonly stream: FileSystemWritableFileStream) {}
+  constructor(
+    private readonly handle: FileSystemFileHandle,
+    private readonly stream: FileSystemWritableFileStream,
+  ) {}
 
   write(data: Uint8Array<ArrayBuffer>, position: number) {
     return this.stream.write({ type: 'write', data, position });
@@ -46,8 +49,11 @@ class FileSink implements ByteSink {
     return undefined;
   }
 
-  abort() {
-    return this.stream.abort();
+  async abort() {
+    await this.stream.abort();
+    // El selector del navegador crea un archivo vacío; no se deja atrás.
+    const handle = this.handle as FileSystemFileHandle & { remove?: () => Promise<void> };
+    if ((await handle.getFile()).size === 0) await handle.remove?.();
   }
 }
 
@@ -93,9 +99,11 @@ export async function openSink(destination: Destination): Promise<ByteSink> {
     case 'opfs':
       return OpfsSink.create();
     case 'file':
-      return new FileSink(await destination.handle.createWritable());
+      return new FileSink(destination.handle, await destination.handle.createWritable());
   }
 }
+
+export const sinkFor = (handle: FileSystemFileHandle): Promise<ByteSink> => openSink({ type: 'file', handle });
 
 export async function removeTemp(name: string) {
   await (await tempDirectory()).removeEntry(name).catch(() => {});

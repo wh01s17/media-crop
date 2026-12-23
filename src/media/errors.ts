@@ -6,6 +6,8 @@ export type ErrorCode =
   | 'NO_VIDEO_TRACK'
   | 'INVALID_TRIM'
   | 'TRACK_DISCARDED'
+  | 'INVALID_CUE'
+  | 'CUE_MISMATCH'
   | 'DISK_FULL'
   | 'CANCELLED'
   | 'UNKNOWN';

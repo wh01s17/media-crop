@@ -3,7 +3,9 @@ import { MediaError, toMediaError } from './errors';
 import { exportAudio } from './export-audio';
 import { exportVideo } from './export-video';
 import { openMedia, type OpenedMedia } from './open';
+import { computePeaks } from './peaks';
 import type { ExportResult, OpenResult, Request, Response } from './protocol';
+import { splitToDirectory, splitToZip } from './split';
 import { clearTemp, openSink } from './target';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -22,24 +24,45 @@ async function run(request: Exclude<Request, { type: 'cancel' }>) {
   running.set(id, controller);
 
   let lastSent = 0;
-  const onProgress = (ratio: number) => {
+  const onProgress = (ratio: number, track?: number) => {
     const now = performance.now();
     if (now - lastSent < 100) return;
     lastSent = now;
-    send({ type: 'progress', id, ratio: Math.min(1, Math.max(0, ratio)) });
+    send({ type: 'progress', id, ratio: Math.min(1, Math.max(0, ratio)), track });
   };
 
   try {
-    const result =
-      request.type === 'open'
-        ? await open(request.file, onProgress, controller.signal)
-        : await exportJob(request, onProgress, controller.signal);
+    const result = await handle(request, onProgress, controller.signal);
     send({ type: 'done', id, result });
   } catch (error) {
     const { code, message } = toMediaError(controller.signal.aborted ? new MediaError('CANCELLED') : error);
     send({ type: 'error', id, code, detail: message });
   } finally {
     running.delete(id);
+  }
+}
+
+async function handle(
+  request: Exclude<Request, { type: 'cancel' }>,
+  onProgress: (ratio: number, track?: number) => void,
+  signal: AbortSignal,
+) {
+  switch (request.type) {
+    case 'open':
+      return open(request.file, onProgress, signal);
+    case 'export':
+      return exportJob(request, onProgress, signal);
+    case 'split': {
+      const { job, directory } = request;
+      if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
+      if (!directory) return { blob: await splitToZip(current, job, onProgress, signal) };
+      await splitToDirectory(current, job, directory, onProgress, signal);
+      return {};
+    }
+    case 'peaks':
+      if (!current) throw new MediaError('UNKNOWN', 'No hay ningún archivo abierto');
+      await computePeaks(current, (chunk) => send({ type: 'peaks', id: request.id, chunk }), signal);
+      return undefined;
   }
 }
 
