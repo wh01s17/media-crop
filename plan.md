@@ -9,11 +9,11 @@ Este documento es la fuente de verdad para retomar el trabajo. Léelo completo a
 | Campo | Valor |
 |---|---|
 | Última actualización | 2026-12-23 |
-| Fase en curso | Fase 4, sin empezar. Fases 0 a 3 completadas |
-| Código | Editor de audio completo, con forma de onda, guardado directo, división por CUE y apertura de DSD. El video se exporta en 9:16 centrado: falta el marco de recorte |
+| Fase en curso | Fase 5, sin empezar. Fases 0 a 4 completadas |
+| Código | Editor de audio completo, con forma de onda, guardado directo, división por CUE y apertura de DSD. Video con marco de recorte y formatos de redes: falta el modo ajustar |
 | Git | Repositorio público en GitHub. Cada commit va seguido de push |
 | Comandos | `pnpm dev`, `pnpm fixtures` (una vez, crea los archivos de prueba), `pnpm test`, `pnpm build` |
-| Siguiente paso | Primera tarea pendiente de la fase 4 (sección 11) |
+| Siguiente paso | Primera tarea pendiente de la fase 5 (sección 11) |
 
 **Al terminar una sesión de trabajo**, actualiza esta tabla, marca las casillas de la sección 11 y anota en la sección 13 cualquier decisión nueva.
 
@@ -128,13 +128,12 @@ Hilo principal                               Web Worker
 src/
   main.ts, App.vue
   messages.ts     textos de errores y avisos
-  components/     DropZone, Editor, MediaPreview, TimeField, Waveform, CueTrackList
-                  por crear: CropOverlay, PresetPicker
+  components/     DropZone, Editor, MediaPreview, TimeField, Waveform, CueTrackList,
+                  CropOverlay, PresetPicker
   stores/         project.ts (archivo, corte y exportación), player.ts, cue.ts
   domain/         types.ts, crop.ts, trim.ts, estimate.ts, time.ts, view.ts,
-                  cue.ts, filename.ts
-                  por crear: presets.ts
-  config/         por crear: presets.json
+                  cue.ts, filename.ts, presets.ts
+  config/         presets.json
   media/
     client.ts        API para la interfaz; crea el worker
     protocol.ts      tipos de los mensajes
@@ -400,7 +399,14 @@ Viven en `src/config/presets.json`, nunca escritos dentro de los componentes.
 | `landscape` | YouTube, horizontal | 16:9 | 1920×1080 | ninguno |
 | `free` | Libre | libre | tamaño del recorte, redondeado a par | ninguno |
 
-Los avisos salen de guías de terceros que se contradicen (Stories: 60 s o 15 s por clip; Reels: 3 min o hasta 20). Cada entrada debe guardar `verifiedAt` y `source`. Conviene confirmarlos en la ayuda oficial de cada red antes de publicar la app.
+Los avisos salen de la ayuda oficial de cada red, consultada el 2026-12-23. Cada entrada con límite guarda `source` y `verifiedAt`. Matices:
+- **Stories:** los videos más largos se dividen en clips de 60 s, no se rechazan.
+- **Reels:** admiten hasta 20 minutos, pero Instagram no recomienda a público nuevo los de más de 3. El aviso es por esto último.
+
+**Marco de recorte** (`CropOverlay.vue`, geometría en `domain/crop.ts`):
+- Al elegir formato se coloca el mayor marco centrado. Se mueve y se redimensiona arrastrando, con flechas, tocando fuera del marco o con los botones de ampliar, reducir y centrar.
+- En libre empieza en la imagen completa y se exporta sin reescalar, en píxeles pares.
+- El bitrate es proporcional a los píxeles: 8 Mbps a 1080×1920, entre 1 y 40.
 
 ## 9. Despliegue en Vercel
 
@@ -484,10 +490,10 @@ Cada fase termina cuando se cumplen todos sus criterios.
 **Comprobado:** nivel frente a ffmpeg, duración y posición de los cortes con tonos DSD64 generados, y apertura de 10 minutos de DSD64 (423 MB). **Falta a mano:** archivos reales, DSD128 o superior y una hora completa midiendo la memoria.
 
 ### Fase 4: video, modo recortar
-- [ ] Reproductor con marco de recorte movible y redimensionable.
-- [ ] Formatos de la sección 8, incluido el libre.
-- [ ] Inicio y fin, avisos de duración y de baja resolución.
-- [ ] Exportar a MP4.
+- [x] Reproductor con marco de recorte movible y redimensionable.
+- [x] Formatos de la sección 8, incluido el libre.
+- [x] Inicio y fin, avisos de duración y de baja resolución.
+- [x] Exportar a MP4.
 
 **Criterio:** lo exportado coincide con el marco mostrado, también en videos de móvil con rotación.
 

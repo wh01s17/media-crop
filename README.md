@@ -2,11 +2,11 @@
 
 App web para recortar video y audio. Todo se procesa en tu navegador: los archivos no se suben a ningún servidor.
 
-> **En desarrollo.** El audio está completo; el video todavía solo se exporta en vertical y centrado.
+> **En desarrollo.** El audio y el recorte de video funcionan; falta el modo con fondo difuminado.
 
 ## Qué hace hoy
 
-- **Video:** elige inicio y fin, y exporta a MP4 vertical 9:16 (1080×1920, H.264 y AAC) con el encuadre centrado.
+- **Video:** mueve un marco sobre la imagen y exporta a MP4 (H.264 y AAC) con el tamaño de Stories, Reels, TikTok, Shorts, 4:5, 1:1, 16:9 o libre. Avisa si el corte supera la duración de cada red.
 - **Audio:** elige inicio y fin sobre la forma de onda, escucha el corte y exporta a FLAC, WV (WavPack), WAV, MP3 o M4A.
 - **División por CUE:** separa un álbum en pistas con su `.cue`, con nombres y etiquetas. Si el álbum tiene varios audios o varios `.cue`, elígelos o arrástralos todos a la vez. Las guarda en una carpeta o en un ZIP.
 - **DSD:** abre `.dsf` y `.dff`, los convierte a PCM y los exporta a cualquiera de esos formatos. No admite DFF con compresión DST.
@@ -15,7 +15,6 @@ App web para recortar video y audio. Todo se procesa en tu navegador: los archiv
 
 ## Qué falta
 
-- Marco de recorte movible y más proporciones: 4:5, 1:1, 16:9 y libre.
 - Video completo sobre fondo difuminado.
 
 El detalle de cada fase está en [plan.md](plan.md).
