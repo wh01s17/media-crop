@@ -13,7 +13,14 @@ export type CueTrack = {
   start: number;
 };
 
-export type CueFile = { name: string; tracks: CueTrack[] };
+export type CueFile = {
+  name: string;
+  tracks: CueTrack[];
+  /** Nombre del propio `.cue`, si solo describe este audio. */
+  cueName?: string;
+  /** Solo si se unen varios CUE numerados por disco. */
+  disc?: number;
+};
 
 export type CueSheet = {
   title: string;
@@ -135,12 +142,60 @@ const stem = (name: string) =>
     .normalize('NFC')
     .toLowerCase();
 
+const PART_SUFFIX = /[\s([{,:-]*(?:\b(?:disc|disk|disco|cd|lp|pt|part|parte|vol|side|cara|lado))?[\s.#]*$/i;
+
+/** `Álbum (CD 1)` y `Álbum (CD 2)` son `Álbum`. */
+function commonTitle(titles: string[]) {
+  const [first = '', ...others] = titles.filter(Boolean);
+  if (others.every((title) => title === first)) return first;
+  let length = 0;
+  while (length < first.length && others.every((title) => title[length] === first[length])) length++;
+  return first.slice(0, length).replace(PART_SUFFIX, '') || first;
+}
+
+/** Une los CUE de un mismo álbum. `cueNames` va en el mismo orden que `sheets`. */
+export function mergeSheets(sheets: CueSheet[], cueNames: string[]): CueSheet {
+  const files = sheets.flatMap((sheet, index) =>
+    sheet.files.map((file) => ({ ...file, cueName: sheet.files.length === 1 ? cueNames[index] : undefined })),
+  );
+  if (sheets.length === 1) return { ...sheets[0]!, files };
+
+  const numbers = files.flatMap(({ tracks }) => tracks.map(({ number }) => number));
+  const discs = sheets.map(({ disc }) => disc);
+  const byDisc = discs.every(Boolean) && new Set(discs).size === discs.length;
+  if (byDisc) {
+    let next = 0;
+    for (const sheet of sheets) for (const _ of sheet.files) files[next++]!.disc = sheet.disc;
+  } else if (new Set(numbers).size < numbers.length) {
+    // Cada CUE empieza en la pista 1: se numeran seguidas.
+    let number = 0;
+    for (const file of files) file.tracks = file.tracks.map((track) => ({ ...track, number: ++number }));
+  }
+  const first = (key: 'performer' | 'genre' | 'date') => sheets.find((sheet) => sheet[key])?.[key] ?? '';
+  return {
+    title: commonTitle(sheets.map(({ title }) => title)),
+    performer: first('performer'),
+    genre: first('genre'),
+    date: first('date'),
+    files,
+    skipped: sheets.flatMap(({ skipped }) => skipped),
+  };
+}
+
 /**
  * Compara sin extensión: es habitual que el CUE diga `.wav` y el audio sea `.flac`.
+ * Si `FILE` no coincide, vale que el `.cue` se llame igual que el audio.
  * `taken` permite repartir nombres repetidos, como `CD1/01.wav` y `CD2/01.wav`.
  */
-export const findCueFile = (sheet: CueSheet, audioName: string, taken: (index: number) => boolean = () => false) =>
-  sheet.files.findIndex(({ name }, index) => stem(name) === stem(audioName) && !taken(index));
+export const findCueFile = (sheet: CueSheet, audioName: string, taken: (index: number) => boolean = () => false) => {
+  const byName = sheet.files.findIndex(({ name }, index) => stem(name) === stem(audioName) && !taken(index));
+  if (byName !== -1) return byName;
+  return sheet.files.findIndex(({ cueName }, index) => {
+    if (!cueName || taken(index)) return false;
+    // `disco.cue` o `disco.flac.cue`.
+    return [stem(audioName), audioName.normalize('NFC').toLowerCase()].includes(stem(cueName));
+  });
+};
 
 export type PlannedTrack = {
   number: number;
@@ -156,6 +211,7 @@ export type PlannedTrack = {
 export type AlbumTrack = PlannedTrack & {
   /** Posición dentro de `CueSheet.files`. */
   fileIndex: number;
+  disc?: number;
   /** Se mantiene al recalcular los límites. */
   id: string;
 };

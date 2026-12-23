@@ -21,11 +21,12 @@ export function safeName(text: string): string {
   return RESERVED.test(clean.split('.')[0]!) ? `_${clean}` : clean;
 }
 
-export function trackFileNames(tracks: { number: number; title: string }[], extension: string): string[] {
+export function trackFileNames(tracks: { number: number; title: string; disc?: number }[], extension: string): string[] {
   const used = new Set<string>();
-  return tracks.map(({ number, title }) => {
-    const prefix = String(number).padStart(2, '0');
-    const base = `${prefix} - ${safeName(title) || `Pista ${prefix}`}`;
+  return tracks.map(({ number, title, disc }) => {
+    const padded = String(number).padStart(2, '0');
+    const prefix = disc ? `${disc}-${padded}` : padded;
+    const base = `${prefix} - ${safeName(title) || `Pista ${padded}`}`;
     let name = base;
     for (let copy = 2; used.has(name.toLowerCase()); copy++) name = `${base} (${copy})`;
     used.add(name.toLowerCase());

@@ -4,6 +4,7 @@ import {
   CueError,
   detectCueEncoding,
   findCueFile,
+  mergeSheets,
   parseCue,
   planTracks,
   toSplitTrack,
@@ -27,12 +28,18 @@ type Source = { file: File; info: MediaInfo };
 
 const MAX_CUE_BYTES = 1_000_000;
 const isCue = (file: File) => /\.cue$/i.test(file.name);
+/** Lo que suele acompañar a un álbum y no es audio ni video. */
+const isExtra = (file: File) =>
+  /^(image|text)\//.test(file.type) || /\.(jpe?g|png|gif|webp|bmp|tiff?|pdf|txt|log|nfo|md5|sfv|ffp|m3u8?|accurip)$/i.test(file.name);
+
+/** Contenido de un `.cue`, para volver a leerlo con otra codificación. */
+type RawCue = { name: string; bytes: Uint8Array };
 
 export const useCue = defineStore('cue', () => {
   const project = useProject();
   const player = usePlayer();
 
-  const bytes = shallowRef<Uint8Array>();
+  const raw = shallowRef<RawCue[]>([]);
   const encoding = ref('utf-8');
   const sheet = shallowRef<CueSheet>();
   /** Un hueco por cada archivo del CUE; vacío mientras falte su audio. */
@@ -42,7 +49,7 @@ export const useCue = defineStore('cue', () => {
   const extras = shallowRef<File[]>([]);
   const album = reactive<Album>({ title: '', performer: '', genre: '', date: '' });
   /** CUE abierto antes que su audio. */
-  const waiting = shallowRef<{ file: File; audioNames: string[] }>();
+  const waiting = shallowRef<{ files: File[]; audioNames: string[] }>();
   /** Pistas que ya existen en la carpeta elegida, a la espera de confirmación. */
   const conflicts = ref<string[]>([]);
   let answerConflict: ((overwrite: boolean) => void) | undefined;
@@ -60,7 +67,7 @@ export const useCue = defineStore('cue', () => {
   const canExport = computed(() => project.status === 'idle' && selected.value.length > 0);
 
   function clear() {
-    bytes.value = undefined;
+    raw.value = [];
     sheet.value = undefined;
     tracks.value = [];
     sources.value = [];
@@ -95,36 +102,59 @@ export const useCue = defineStore('cue', () => {
     }
   }
 
-  const decode = (data: Uint8Array, label: string) => parseCue(new TextDecoder(label).decode(data));
+  /** Lee uno o varios CUE del mismo álbum. Sin `label` se detecta la codificación de cada uno. */
+  function decode(cues: RawCue[], label?: string) {
+    const labels = cues.map(({ bytes }) => label ?? detectCueEncoding(bytes));
+    const sheets = cues.map(({ name, bytes }, index) => {
+      try {
+        return parseCue(new TextDecoder(labels[index]).decode(bytes));
+      } catch (cause) {
+        throw toError(cause, cues.length > 1 ? name : undefined);
+      }
+    });
+    return {
+      sheet: mergeSheets(sheets, cues.map(({ name }) => name)),
+      // Un CUE sin acentos parece UTF-8: manda el que sí permite distinguirla.
+      encoding: labels.find((name) => name !== 'utf-8') ?? 'utf-8',
+    };
+  }
 
-  /** Acepta audios, un `.cue` o todo a la vez. */
+  /** Acepta audios, uno o varios `.cue` o todo a la vez. */
   async function openFiles(files: File[]) {
     if (project.status !== 'idle') return;
-    const cue = files.find(isCue);
-    const media = files.filter((file) => !isCue(file));
+    const cues = files.filter(isCue);
+    const others = files.filter((file) => !isCue(file));
+    const useful = others.filter((file) => !isExtra(file));
+    // Si no hay nada aprovechable se intenta igual, para explicar el error.
+    const media = useful.length > 0 || cues.length > 0 ? useful : others;
     project.error = undefined;
-    if (!cue && media.some((file) => findMissing(file) !== -1)) return addAudio(media);
+    if (cues.length === 0 && media.some((file) => findMissing(file) !== -1)) return addAudio(media);
 
-    const pending = cue ?? waiting.value?.file;
+    const pending = joinCues(waiting.value?.files ?? [], cues);
     if (media.length > 0) {
-      const ordered = pending ? await sortByCue(pending, media) : media;
+      const ordered = pending.length > 0 ? await sortByCue(pending, media) : media;
       waiting.value = undefined;
       await project.open(ordered[0]!);
       extras.value = ordered.slice(1);
     }
-    if (!pending) return;
+    if (pending.length === 0) return;
     if (project.info) await load(pending);
     else if (media.length === 0) await wait(pending);
   }
+
+  /** En orden de nombre, para que «pt.2» vaya después de «pt.1». */
+  const joinCues = (known: File[], added: File[]) =>
+    [...known.filter(({ name }) => !added.some((file) => file.name === name)), ...added].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
 
   const findMissing = (file: File) =>
     sheet.value ? findCueFile(sheet.value, file.name, (index) => !!sources.value[index]) : -1;
 
   /** El primero que nombre el CUE se abre en el editor. */
-  async function sortByCue(cue: File, media: File[]) {
+  async function sortByCue(cues: File[], media: File[]) {
     try {
-      const data = await read(cue);
-      const parsed = decode(data, detectCueEncoding(data));
+      const { sheet: parsed } = decode(await read(cues));
       const position = ({ name }: File) => {
         const index = findCueFile(parsed, name);
         return index === -1 ? Infinity : index;
@@ -136,43 +166,41 @@ export const useCue = defineStore('cue', () => {
     }
   }
 
-  async function read(file: File) {
-    if (file.size > MAX_CUE_BYTES) throw new CueError('INVALID_CUE', 'El archivo es demasiado grande para ser un CUE.');
-    return new Uint8Array(await file.arrayBuffer());
-  }
+  const read = (files: File[]) =>
+    Promise.all(
+      files.map(async (file): Promise<RawCue> => {
+        if (file.size > MAX_CUE_BYTES)
+          throw new CueError('INVALID_CUE', `${file.name}: es demasiado grande para ser un CUE.`);
+        return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+      }),
+    );
 
-  async function wait(file: File) {
+  async function wait(files: File[]) {
     try {
-      const data = await read(file);
-      const { files } = decode(data, detectCueEncoding(data));
-      waiting.value = { file, audioNames: files.map(({ name }) => name) };
+      const { sheet: parsed } = decode(await read(files));
+      waiting.value = { files, audioNames: parsed.files.map(({ name }) => name) };
     } catch (cause) {
-      attempt(() => {
-        throw cause;
-      });
+      project.fail(toError(cause));
     }
   }
 
-  async function load(file: File) {
+  async function load(files: File[]) {
     if (!project.info?.audio) return project.fail(new MediaError('NO_AUDIO_TRACK'));
-    let data: Uint8Array;
     try {
-      data = await read(file);
+      const cues = await read(files);
+      const decoded = decode(cues);
+      raw.value = cues;
+      sheet.value = decoded.sheet;
+      encoding.value = decoded.encoding;
+      copyAlbum(decoded.sheet);
+      sources.value = decoded.sheet.files.map(() => undefined);
+      tracks.value = [];
+      const match = findCueFile(decoded.sheet, project.file!.name);
+      if (match !== -1 || decoded.sheet.files.length === 1) place(Math.max(0, match), openedSource());
     } catch (cause) {
-      return void attempt(() => {
-        throw cause;
-      });
+      clear();
+      return project.fail(toError(cause));
     }
-    attempt(() => {
-      encoding.value = detectCueEncoding(data);
-      const parsed = decode(data, encoding.value);
-      bytes.value = data;
-      sheet.value = parsed;
-      copyAlbum(parsed);
-      sources.value = parsed.files.map(() => undefined);
-      const match = findCueFile(parsed, project.file!.name);
-      if (match !== -1 || parsed.files.length === 1) place(Math.max(0, match), openedSource());
-    });
     if (isMultiple.value && extras.value.length > 0) await addAudio(extras.value);
   }
 
@@ -196,7 +224,8 @@ export const useCue = defineStore('cue', () => {
         ? planFile(fileIndex, source).map((track, position) => {
             const id = `${fileIndex}-${position}`;
             const { title, performer, selected } = previous.get(id) ?? track;
-            return { ...track, title, performer, selected, fileIndex, id };
+            const { disc } = sheet.value!.files[fileIndex]!;
+            return { ...track, title, performer, selected, fileIndex, disc, id };
           })
         : [],
     );
@@ -277,10 +306,9 @@ export const useCue = defineStore('cue', () => {
   }
 
   function setEncoding(label: string) {
-    const data = bytes.value;
-    if (!data) return;
+    if (raw.value.length === 0) return;
     attempt(() => {
-      const parsed = decode(data, label);
+      const { sheet: parsed } = decode(raw.value, label);
       encoding.value = label;
       sheet.value = parsed;
       copyAlbum(parsed);
@@ -309,10 +337,12 @@ export const useCue = defineStore('cue', () => {
   function createJob(format: SplitJob['format']): SplitJob {
     const chosen = selected.value;
     const names = trackFileNames(chosen, format);
-    const total = sheet.value!.files.reduce((sum, { tracks }) => sum + tracks.length, 0);
+    /** Total de pistas del álbum, o del disco si se numeran por disco. */
+    const total = (disc?: number) =>
+      sheet.value!.files.reduce((sum, file) => sum + (file.disc === disc ? file.tracks.length : 0), 0);
     const planned = chosen.map((track, index) => ({
       fileIndex: track.fileIndex,
-      track: toSplitTrack(track, names[index]!, trackTags(track, { ...album }, total)),
+      track: toSplitTrack(track, names[index]!, trackTags(track, { ...album, disc: track.disc ?? album.disc }, total(track.disc))),
     }));
     return {
       kind: 'split',

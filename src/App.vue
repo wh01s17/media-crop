@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CircleAlert, CircleCheck, Scissors } from '@lucide/vue';
+import { droppedFiles } from './components/dropped-files';
 import DropZone from './components/DropZone.vue';
 import Editor from './components/Editor.vue';
 import { errorMessages } from './messages';
@@ -11,7 +12,7 @@ const cue = useCue();
 
 /** Con un audio abierto se puede soltar su `.cue` en cualquier parte. */
 function onDrop(event: DragEvent) {
-  const files = [...(event.dataTransfer?.files ?? [])];
+  const files = droppedFiles(event);
   if (project.info && files.length > 0) void cue.openFiles(files);
 }
 </script>

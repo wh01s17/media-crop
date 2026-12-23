@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectCueEncoding, findCueFile, parseCue, planTracks } from '../../src/domain/cue';
+import { detectCueEncoding, findCueFile, mergeSheets, parseCue, planTracks } from '../../src/domain/cue';
 import { albumFolder, safeName, trackFileNames } from '../../src/domain/filename';
 
 const album = `REM GENRE "Rock"
@@ -74,6 +74,46 @@ INDEX 01 00:00:00`);
     expect(detectCueEncoding(new Uint8Array([0xef, 0xbb, 0xbf, 0x41]))).toBe('utf-8');
     expect(detectCueEncoding(new Uint8Array([0xff, 0xfe, 0x41, 0]))).toBe('utf-16le');
     expect(detectCueEncoding(new Uint8Array([0x43, 0xf3, 0x6e]))).toBe('windows-1252');
+  });
+});
+
+describe('varios CUE de un álbum', () => {
+  const part = (title: string, numbers: number[], disc = '') =>
+    parseCue(
+      `${disc}PERFORMER "Grupo"\nTITLE "${title}"\nFILE "imagen.wav" WAVE\n` +
+        numbers.map((n, i) => `TRACK ${n} AUDIO\nINDEX 01 0${i}:00:00\n`).join(''),
+    );
+  const names = ['x pt.1.cue', 'x pt.2.cue'];
+  const numbers = (sheet: ReturnType<typeof mergeSheets>) =>
+    sheet.files.map(({ tracks }) => tracks.map(({ number }) => number));
+
+  it('respeta la numeración si es continua y la completa si se repite', () => {
+    expect(numbers(mergeSheets([part('A', [1, 2]), part('A', [3, 4])], names))).toEqual([[1, 2], [3, 4]]);
+    expect(numbers(mergeSheets([part('A', [1, 2]), part('A', [1, 2])], names))).toEqual([[1, 2], [3, 4]]);
+  });
+
+  it('conserva la numeración por disco', () => {
+    const discs = [1, 2].map((disc) => part('A', [1, 2], `REM DISCNUMBER ${disc}\n`));
+    const sheet = mergeSheets(discs, names);
+    expect(numbers(sheet)).toEqual([[1, 2], [1, 2]]);
+    expect(sheet.files.map(({ disc }) => disc)).toEqual([1, 2]);
+    expect(trackFileNames([{ number: 1, title: 'Uno', disc: 2 }], 'wv')).toEqual(['2-01 - Uno.wv']);
+  });
+
+  it.each([
+    ['...And Justice (Disc 1)', '...And Justice (Disc 2)', '...And Justice'],
+    ['Álbum pt.1', 'Álbum pt.2', 'Álbum'],
+    ['Álbum', 'Álbum', 'Álbum'],
+    ['Uno', 'Otro', 'Uno'],
+  ])('une los títulos «%s» y «%s»', (a, b, expected) => {
+    expect(mergeSheets([part(a, [1]), part(b, [1])], names).title).toBe(expected);
+  });
+
+  it('empareja por el nombre del CUE si FILE no ayuda', () => {
+    const sheet = mergeSheets([part('A', [1]), part('A', [1])], names);
+    expect(findCueFile(sheet, 'x pt.1.wv')).toBe(0);
+    expect(findCueFile(sheet, 'X pt.2.wv')).toBe(1);
+    expect(findCueFile(sheet, 'x pt.3.wv')).toBe(-1);
   });
 });
 

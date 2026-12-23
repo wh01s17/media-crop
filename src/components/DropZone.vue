@@ -2,6 +2,7 @@
 import { Upload } from '@lucide/vue';
 import { ref } from 'vue';
 import { useCue } from '../stores/cue';
+import { droppedFiles } from './dropped-files';
 
 const cue = useCue();
 const over = ref(false);
@@ -14,7 +15,8 @@ function onFile(event: Event) {
 
 function onDrop(event: DragEvent) {
   over.value = false;
-  void cue.openFiles([...(event.dataTransfer?.files ?? [])]);
+  const files = droppedFiles(event);
+  if (files.length > 0) void cue.openFiles(files);
 }
 </script>
 
@@ -37,7 +39,8 @@ function onDrop(event: DragEvent) {
         </template>
         <template v-else>
           <span class="text-xl font-semibold tracking-tight">
-            Ahora elige los {{ cue.waiting.audioNames.length }} audios de este CUE
+            Ahora elige los {{ cue.waiting.audioNames.length }} audios
+            {{ cue.waiting.files.length === 1 ? 'de este CUE' : `de estos ${cue.waiting.files.length} CUE` }}
           </span>
           <span class="text-muted-foreground">Selecciónalos todos a la vez, desde «{{ cue.waiting.audioNames[0] }}».</span>
         </template>

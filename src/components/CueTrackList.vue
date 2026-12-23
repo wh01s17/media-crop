@@ -190,7 +190,9 @@ watch(
                     :aria-label="`Exportar la pista ${track.number}`"
                   />
                 </td>
-                <td class="px-2 text-muted-foreground tabular-nums">{{ track.number }}</td>
+                <td class="px-2 text-muted-foreground tabular-nums">
+                  {{ track.disc ? `${track.disc}-${track.number}` : track.number }}
+                </td>
                 <td class="p-1">
                   <input
                     v-model="track.title"

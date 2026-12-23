@@ -79,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         >
           <Disc3 aria-hidden="true" />
           Añadir CUE
-          <input type="file" accept=".cue" class="sr-only" :disabled="project.status !== 'idle'" @change="onCue" />
+          <input type="file" multiple accept=".cue" class="sr-only" :disabled="project.status !== 'idle'" @change="onCue" />
         </label>
         <button type="button" class="button button-ghost" @click="project.close()">
           <X aria-hidden="true" />
