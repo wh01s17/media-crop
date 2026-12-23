@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { expect, type Page } from '@playwright/test';
+import { mkdirSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 
 export const media = (name: string) => `tests/fixtures/media/${name}`;
 
@@ -31,3 +33,37 @@ export const pcmHash = (path: string, frames?: [number, number]) =>
       .concat(['-c:a', 'pcm_s32le', '-f', 'md5', '-']),
     { encoding: 'utf8' },
   ).trim();
+
+/** Sin selector de carpetas las pistas se descargan en un ZIP. */
+export const withoutPickers = (page: Page) =>
+  page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+    Reflect.deleteProperty(window, 'showDirectoryPicker');
+  });
+
+/** Exporta las pistas, descomprime el ZIP y devuelve sus rutas en orden. */
+export async function exportAlbum(page: Page, info: TestInfo, count: number, folderName: string) {
+  await page.getByRole('button', { name: `Exportar ${count} pistas` }).click();
+  const link = page.getByRole('link', { name: `Descargar ${folderName}.zip` });
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  const download = page.waitForEvent('download');
+  await link.click();
+  const zip = info.outputPath('album.zip');
+  await (await download).saveAs(zip);
+  const folder = info.outputPath('album');
+  mkdirSync(folder);
+  execFileSync('bsdtar', ['-xf', zip, '-C', folder]);
+  const album = join(folder, folderName);
+  return readdirSync(album)
+    .sort()
+    .map((name) => join(album, name));
+}
+
+/** Huella de todas las pistas seguidas. */
+export function joinedHash(paths: string[], info: TestInfo) {
+  const joined = info.outputPath('unido.wav');
+  const inputs = paths.flatMap((path) => ['-i', path]);
+  const filter = `${paths.map((_, i) => `[${i}:a]`).join('')}concat=n=${paths.length}:v=0:a=1`;
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...inputs, '-filter_complex', filter, '-c:a', 'pcm_s32le', joined]);
+  return pcmHash(joined);
+}

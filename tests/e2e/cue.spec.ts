@@ -1,8 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { media, pcmHash, probe } from './helpers';
+import { exportAlbum, joinedHash, media, pcmHash, probe, withoutPickers } from './helpers';
 
 // Los inicios no caen en un límite de bloque de ningún códec.
 const sheet = (audio: string, title = 'Canción') => `REM GENRE Rock
@@ -24,12 +22,6 @@ FILE "${audio}" WAVE
 
 const cueFile = (text: string | Buffer) => ({ name: 'disco.cue', mimeType: 'text/plain', buffer: Buffer.from(text) });
 
-const withoutPickers = (page: Page) =>
-  page.addInitScript(() => {
-    Reflect.deleteProperty(window, 'showSaveFilePicker');
-    Reflect.deleteProperty(window, 'showDirectoryPicker');
-  });
-
 async function openAudio(page: Page, name: string) {
   await page.goto('/');
   await page.getByLabel('Elige un video o un audio').setInputFiles(media(name));
@@ -46,30 +38,15 @@ for (const [file, format] of [
     await openAudio(page, file);
     await page.getByLabel('Añadir CUE').setInputFiles(cueFile(sheet(file.replace(/\w+$/, 'wav'))));
     await page.getByLabel('Formato').selectOption(format);
-    await page.getByRole('button', { name: 'Exportar 3 pistas' }).click();
-    const link = page.getByRole('link', { name: 'Descargar Los Ejemplos - Disco - uno.zip' });
-    await expect(link).toBeVisible({ timeout: 30_000 });
-    const download = page.waitForEvent('download');
-    await link.click();
-    const zip = info.outputPath('album.zip');
-    await (await download).saveAs(zip);
+    const paths = await exportAlbum(page, info, 3, 'Los Ejemplos - Disco - uno');
+    expect(paths.map((path) => basename(path))).toEqual([
+      `01 - Canción.${format}`,
+      `02 - AC-DC.${format}`,
+      `03 - Pista 03.${format}`,
+    ]);
+    expect(joinedHash(paths, info)).toBe(pcmHash(media(file)));
 
-    const folder = info.outputPath('album');
-    mkdirSync(folder);
-    execFileSync('bsdtar', ['-xf', zip, '-C', folder]);
-    const album = join(folder, 'Los Ejemplos - Disco - uno');
-    const names = readdirSync(album).sort();
-    expect(names).toEqual([`01 - Canción.${format}`, `02 - AC-DC.${format}`, `03 - Pista 03.${format}`]);
-
-    const list = info.outputPath('lista.txt');
-    writeFileSync(list, names.map((name) => `file '${join(album, name)}'\n`).join(''));
-    const joined = info.outputPath('unido.wav');
-    const inputs = names.flatMap((name) => ['-i', join(album, name)]);
-    const filter = `${names.map((_, i) => `[${i}:a]`).join('')}concat=n=${names.length}:v=0:a=1`;
-    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...inputs, '-filter_complex', filter, '-c:a', 'pcm_s32le', joined]);
-    expect(pcmHash(joined)).toBe(pcmHash(media(file)));
-
-    const { format: container } = probe(join(album, names[1]!));
+    const { format: container } = probe(paths[1]!);
     const tags = Object.fromEntries(Object.entries(container.tags ?? {}).map(([key, value]) => [key.toLowerCase(), value]));
     expect(tags).toMatchObject({ title: 'AC/DC?', artist: 'Invitada', album: 'Disco: uno' });
     expect(tags.track).toMatch(/^2/);

@@ -19,6 +19,9 @@ for depth in 16 24; do
   # shellcheck disable=SC2086
   ff -i "s$depth.wav" -c:a wavpack $raw "s$depth.wv"
 done
+# Las dos caras de un disco, cada una en su formato.
+ff -i s16.wav -af atrim=end_sample=233733 -c:a flac cara-a.flac
+ff -i s16.wav -af atrim=start_sample=233733,asetpts=N/SR/TB -c:a wavpack cara-b.wv
 ff -i s16.wav -c:a libmp3lame -b:a 192k audio.mp3
 
 video=(-f lavfi -i "testsrc2=s=1920x1080:r=30:d=6" -f lavfi -i "sine=f=440:r=48000:d=6")
