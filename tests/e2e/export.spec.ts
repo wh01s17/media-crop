@@ -1,30 +1,11 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-
-const media = (name: string) => `tests/fixtures/media/${name}`;
-
-const probe = (path: string) =>
-  JSON.parse(
-    execFileSync('ffprobe', ['-v', 'error', '-of', 'json', '-show_streams', '-show_format', path], {
-      encoding: 'utf8',
-    }),
-  ) as { streams: Record<string, string | number>[]; format: { duration: string } };
-
-/** Huella de las muestras de un tramo, siempre como enteros de 32 bits. */
-const pcmHash = (path: string, frames?: [number, number]) =>
-  execFileSync(
-    'ffmpeg',
-    ['-nostdin', '-v', 'error', '-i', path]
-      .concat(frames ? ['-af', `atrim=start_sample=${frames[0]}:end_sample=${frames[1]}`] : [])
-      .concat(['-c:a', 'pcm_s32le', '-f', 'md5', '-']),
-    { encoding: 'utf8' },
-  ).trim();
+import { media, openFile, pcmHash, probe, useDownloads } from './helpers';
 
 async function convert(page: Page, info: TestInfo, file: string, start: number, end: number, format: string) {
-  await page.goto('/');
-  await page.getByLabel('Archivo de video o audio').setInputFiles(media(file));
-  await page.getByLabel('Inicio (s)').fill(String(start));
-  await page.getByLabel('Fin (s)').fill(String(end));
+  await useDownloads(page);
+  await openFile(page, file);
+  await page.getByLabel('Inicio', { exact: true }).fill(String(start));
+  await page.getByLabel('Fin', { exact: true }).fill(String(end));
   await page.getByLabel('Formato').selectOption(format);
   await page.getByRole('button', { name: 'Exportar' }).click();
   const link = page.getByRole('link', { name: /Descargar/ });
