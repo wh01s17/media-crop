@@ -110,6 +110,18 @@ async function probe(file: File, warnings: MediaWarning[]): Promise<OpenedMedia>
         canDecode: await video.canDecode(),
       };
     }
+    if (video) {
+      const tracks = await input.getAudioTracks();
+      info.audioTracks = await Promise.all(
+        tracks.map(async (track) => ({
+          number: track.number,
+          name: (await track.getName()) ?? '',
+          language: await track.getLanguageCode(),
+          primary: track.id === audio?.id,
+          canDecode: await track.canDecode(),
+        })),
+      );
+    }
     if (audio) {
       const codec = await audio.getCodec();
       info.audio = {

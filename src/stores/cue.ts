@@ -18,6 +18,7 @@ import { albumFolder, trackFileNames } from '../domain/filename';
 import type { MediaInfo, SplitJob } from '../domain/types';
 import { fileKey, mediaClient } from '../media/client';
 import { MediaError } from '../media/errors';
+import { useMix } from './mix';
 import { usePlayer } from './player';
 import { useProject } from './project';
 
@@ -32,12 +33,15 @@ const isCue = (file: File) => /\.cue$/i.test(file.name);
 const isExtra = (file: File) =>
   /^(image|text)\//.test(file.type) || /\.(jpe?g|png|gif|webp|bmp|tiff?|pdf|txt|log|nfo|md5|sfv|ffp|m3u8?|accurip)$/i.test(file.name);
 
+const isVideo = (file: File) => file.type.startsWith('video/') || /\.(mkv|mp4|m4v|mov|webm|avi|ts)$/i.test(file.name);
+
 /** Contenido de un `.cue`, para volver a leerlo con otra codificación. */
 type RawCue = { name: string; bytes: Uint8Array };
 
 export const useCue = defineStore('cue', () => {
   const project = useProject();
   const player = usePlayer();
+  const mix = useMix();
 
   const raw = shallowRef<RawCue[]>([]);
   const encoding = ref('utf-8');
@@ -134,6 +138,15 @@ export const useCue = defineStore('cue', () => {
     const media = useful.length > 0 || cues.length > 0 ? useful : others;
     project.error = undefined;
     if (cues.length === 0 && media.some((file) => findMissing(file) !== -1)) return addAudio(media);
+
+    // Los audios que llegan con un video, o cuando ya hay uno abierto, son para él.
+    if (cues.length === 0 && !waiting.value) {
+      const video = media.find(isVideo);
+      const audios = media.filter((file) => !isVideo(file));
+      if (video && audios.length > 0) await project.open(video);
+      if (audios.length > 0 && project.info?.video) return mix.add(audios);
+      if (video && audios.length > 0) return;
+    }
 
     const pending = joinCues(waiting.value?.files ?? [], cues);
     if (media.length > 0) {
@@ -280,7 +293,7 @@ export const useCue = defineStore('cue', () => {
     for (const [index, source] of sources.value.entries()) {
       if (!source || index === currentIndex.value) continue;
       // Si falla, el error se mostrará cuando se necesite ese audio.
-      await mediaClient.prepare(source.file, source.info.audio!.sampleRate, signal).catch(() => {});
+      await mediaClient.prepare(source.file, source.info.audio!.sampleRate, { signal }).catch(() => {});
       if (signal.aborted) return;
     }
   }

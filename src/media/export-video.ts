@@ -1,26 +1,34 @@
 import { Conversion, Mp4OutputFormat, Output, Quality } from 'mediabunny';
 import { cropToPixels } from '../domain/crop';
-import type { VideoJob } from '../domain/types';
+import type { AudioMix, VideoJob } from '../domain/types';
 import { ensureAudioEncoder, ensureH264 } from './encoders';
 import { MediaError } from './errors';
+import type { MediaLibrary } from './library';
+import { addMixedAudio } from './mix';
 import type { OpenedMedia } from './open';
 import { sinkTarget, type ByteSink } from './target';
 
 export async function exportVideo(
-  { input, info }: OpenedMedia,
+  media: OpenedMedia,
   job: VideoJob,
   sink: ByteSink,
+  library: MediaLibrary,
   onProgress: (ratio: number) => void,
   signal: AbortSignal,
 ) {
+  const { input, info } = media;
+  const { mix } = job;
   if (!info.video) throw new MediaError('NO_VIDEO_TRACK');
   if (!info.video.canDecode) throw new MediaError('UNSUPPORTED_CODEC', info.video.codec ?? '');
   await ensureH264(job.size);
-  if (info.audio) await ensureAudioEncoder('aac');
+  if (mix ? mix.lanes.length > 0 : info.audio) await ensureAudioEncoder('aac');
 
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: sinkTarget(sink) });
   const conversion = await Conversion.init({
     input,
-    output: new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: sinkTarget(sink) }),
+    output,
+    // Con mezcla propia la conversión solo se ocupa de la imagen.
+    composable: !!mix,
     tracks: 'primary',
     trim: job.trim,
     video: {
@@ -31,11 +39,11 @@ export async function exportVideo(
       quality: new Quality({ bitrate: job.videoBitrate }),
       allowTransformationMetadata: false,
     },
-    audio: { codec: 'aac', quality: new Quality({ bitrate: job.audioBitrate }) },
-    tags: {},
+    audio: mix ? { discard: true } : { codec: 'aac', quality: new Quality({ bitrate: job.audioBitrate }) },
+    ...(!mix && { tags: {} }),
     showWarnings: false,
   });
-  const [discarded] = conversion.discardedTracks;
+  const discarded = conversion.discardedTracks.find(({ reason }) => reason !== 'discarded_by_user');
   if (!conversion.isValid || discarded) throw new MediaError('TRACK_DISCARDED', discarded?.reason);
 
   conversion.onProgress = onProgress;
@@ -43,8 +51,43 @@ export async function exportVideo(
   signal.addEventListener('abort', cancel);
   try {
     signal.throwIfAborted();
-    await conversion.execute();
+    if (mix) await executeWithMix(conversion, output, mix, media, job, library, signal);
+    else await conversion.execute();
   } finally {
     signal.removeEventListener('abort', cancel);
+  }
+}
+
+async function executeWithMix(
+  conversion: Conversion,
+  output: Output,
+  mix: AudioMix,
+  current: OpenedMedia,
+  { trim, audioBitrate }: VideoJob,
+  library: MediaLibrary,
+  signal: AbortSignal,
+) {
+  const failed = new AbortController();
+  const stop = AbortSignal.any([signal, failed.signal]);
+  try {
+    const writeAudio =
+      mix.lanes.length > 0
+        ? await addMixedAudio(output, { mix, trim, bitrate: audioBitrate, current, library, signal: stop })
+        : async () => {};
+    await output.start();
+    const tasks = [conversion.execute(), writeAudio()];
+    try {
+      await Promise.all(tasks);
+    } catch (error) {
+      // Si falla la imagen o el sonido, se detiene lo otro antes de cerrar la salida.
+      failed.abort();
+      await conversion.cancel();
+      await Promise.allSettled(tasks);
+      throw error;
+    }
+    await output.finalize();
+  } catch (error) {
+    await output.cancel().catch(() => {});
+    throw error;
   }
 }

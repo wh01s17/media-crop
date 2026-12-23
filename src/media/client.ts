@@ -48,9 +48,9 @@ class MediaClient {
     return this.send((id) => ({ type: 'open', id, file, key, sampleRate, keep }), options) as Promise<OpenResult>;
   }
 
-  prepare(file: File, sampleRate: number | undefined, signal: AbortSignal) {
+  prepare(file: File, sampleRate?: number, options?: Options) {
     const key = fileKey(file);
-    return this.send((id) => ({ type: 'prepare', id, file, key, sampleRate }), { signal }) as Promise<undefined>;
+    return this.send((id) => ({ type: 'prepare', id, file, key, sampleRate }), options) as Promise<OpenResult>;
   }
 
   release() {

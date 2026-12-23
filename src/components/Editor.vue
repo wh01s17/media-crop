@@ -4,8 +4,10 @@ import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { formatTime } from '../domain/time';
 import { warningMessages } from '../messages';
 import { useCue } from '../stores/cue';
+import { useMix } from '../stores/mix';
 import { usePlayer } from '../stores/player';
 import { useProject } from '../stores/project';
+import AudioMixer from './AudioMixer.vue';
 import CueTrackList from './CueTrackList.vue';
 import MediaPreview from './MediaPreview.vue';
 import PresetPicker from './PresetPicker.vue';
@@ -15,6 +17,7 @@ import Waveform from './Waveform.vue';
 const project = useProject();
 const player = usePlayer();
 const cue = useCue();
+const mix = useMix();
 const duration = computed(() => project.info?.duration ?? 0);
 const outputs = computed(() => [
   ...(project.info?.video ? ['mp4'] : []),
@@ -123,9 +126,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <MediaPreview :key="project.previewUrl" />
       <PresetPicker v-if="project.info?.video && project.output === 'mp4'" />
       <Waveform :key="`onda-${project.previewUrl}`" />
+      <AudioMixer v-if="project.info?.video && project.output === 'mp4'" />
     </div>
 
-    <form class="flex flex-wrap items-end gap-4 border-t p-6" @submit.prevent="project.exportFile()">
+    <form class="flex flex-wrap items-end gap-4 border-t p-6" @submit.prevent="project.exportFile(mix.createMix())">
       <TimeField label="Inicio" :value="project.start" :max="duration" @change="project.setStart" />
       <TimeField label="Fin" :value="project.end" :max="duration" @change="project.setEnd" />
       <p class="flex h-9 items-center text-muted-foreground tabular-nums" data-testid="length">

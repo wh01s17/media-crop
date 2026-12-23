@@ -4,7 +4,7 @@ import { centeredCrop, cropOutput, cropToPixels, normalizedRatio, videoBitrate }
 import { estimateBytes, MEMORY_LIMIT_BYTES } from '../domain/estimate';
 import { PRESETS, presetRatio, presetSize } from '../domain/presets';
 import { isValidTrim } from '../domain/trim';
-import type { AudioFormat, CropRect, ExportJob, MediaInfo } from '../domain/types';
+import type { AudioFormat, AudioMix, CropRect, ExportJob, MediaInfo } from '../domain/types';
 import { mediaClient as client } from '../media/client';
 import { MediaError, type ErrorCode } from '../media/errors';
 import type { Destination, OpenResult, PeaksChunk } from '../media/protocol';
@@ -179,7 +179,7 @@ export const useProject = defineStore('project', () => {
     end.value = Math.min(info.value?.duration ?? 0, value);
   }
 
-  function createJob(): ExportJob {
+  function createJob(mix?: AudioMix): ExportJob {
     if (output.value !== 'mp4' || !videoOutput.value) return { kind: 'audio', trim: trim.value, format: output.value as AudioFormat };
     return {
       kind: 'video',
@@ -187,14 +187,15 @@ export const useProject = defineStore('project', () => {
       ...videoOutput.value,
       videoBitrate: videoBitrate(videoOutput.value.size),
       audioBitrate: 128_000,
+      mix,
     };
   }
 
-  async function exportFile() {
+  async function exportFile(mix?: AudioMix) {
     const media = info.value;
     const source = file.value;
     if (!media || !source || !canExport.value) return;
-    const job = createJob();
+    const job = createJob(mix);
     const suggestedName = `${source.name.replace(/\.[^.]+$/, '')}-recorte.${output.value}`;
     let destination: Destination = { type: estimateBytes(job, media.audio) < MEMORY_LIMIT_BYTES ? 'memory' : 'opfs' };
     let name = suggestedName;

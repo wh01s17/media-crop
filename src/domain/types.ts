@@ -11,13 +11,38 @@ export type AudioFormat = 'flac' | 'wv' | 'wav' | 'mp3' | 'm4a';
 /** `float` son 32 bits en coma flotante. */
 export type BitDepth = 16 | 24 | 'float';
 
+/** Un audio del video exportado. */
+export type MixLane = {
+  /** Sin archivo, una pista del propio video. */
+  file?: File;
+  /** Identifica el archivo ante el worker. */
+  key?: number;
+  /** Número de pista del video, desde 1. */
+  track: number;
+  volume: number;
+  at: number;
+  from: number;
+  name: string;
+  language?: string;
+};
+
+export type AudioMix = {
+  /** Vacío, el video sale sin sonido. */
+  lanes: MixLane[];
+  /** Una pista por audio, en vez de todo mezclado en una. */
+  separate: boolean;
+};
+
 export type VideoJob = {
   kind: 'video';
   trim: Trim;
   crop: CropRect;
   size: Size;
   videoBitrate: number;
+  /** De cada pista. */
   audioBitrate: number;
+  /** Sin valor, el audio principal del original tal cual. */
+  mix?: AudioMix;
 };
 
 export type AudioJob = {
@@ -87,6 +112,8 @@ export type MediaInfo = {
     /** Volumen al exportar; menor que 1 si el original supera el máximo de PCM. */
     gain: number;
   };
+  /** Pistas de audio de un video; `number` empieza en 1. */
+  audioTracks?: { number: number; name: string; language: string; primary: boolean; canDecode: boolean }[];
   /** Solo si el original es DSD. */
   dsd?: { rate: number; outputRates: number[] };
   warnings: MediaWarning[];

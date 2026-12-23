@@ -53,9 +53,11 @@ async function handle(
   switch (request.type) {
     case 'open':
       return open(request, onProgress, signal);
-    case 'prepare':
-      await library.get(request.key, request.file, { onProgress, signal, sampleRate: request.sampleRate });
-      return undefined;
+    case 'prepare': {
+      const { key, file, sampleRate } = request;
+      const { info, preview } = await library.get(key, file, { onProgress, signal, sampleRate });
+      return { info, preview };
+    }
     case 'release':
       await library.clear(current);
       return undefined;
@@ -102,7 +104,7 @@ async function exportJob(
 
   const sink = await openSink(destination);
   try {
-    if (job.kind === 'video') await exportVideo(current, job, sink, onProgress, signal);
+    if (job.kind === 'video') await exportVideo(current, job, sink, library, onProgress, signal);
     else await exportAudio(current, job, sink, onProgress, signal);
     return { blob: await sink.close() };
   } catch (error) {

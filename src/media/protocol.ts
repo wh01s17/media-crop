@@ -10,7 +10,7 @@ export type Destination =
 export type Request =
   /** Con `keep` se conservan los demás audios abiertos, que son del mismo álbum. */
   | { type: 'open'; id: number; file: File; key: number; sampleRate?: number; keep?: boolean }
-  /** Abre un audio del álbum en segundo plano, para que después esté listo. */
+  /** Abre otro audio sin cambiar el del editor: del mismo álbum o para añadirlo a un video. */
   | { type: 'prepare'; id: number; file: File; key: number; sampleRate?: number }
   /** Cierra todos los audios menos el del editor. */
   | { type: 'release'; id: number }
