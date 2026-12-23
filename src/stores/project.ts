@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, triggerRef } from 'vue';
 import { centeredCrop, cropOutput, cropToPixels, normalizedRatio, videoBitrate } from '../domain/crop';
 import { estimateBytes, MEMORY_LIMIT_BYTES } from '../domain/estimate';
-import { PRESETS, presetSize } from '../domain/presets';
+import { PRESETS, presetRatio, presetSize } from '../domain/presets';
 import { isValidTrim } from '../domain/trim';
 import type { AudioFormat, CropRect, ExportJob, MediaInfo } from '../domain/types';
 import { mediaClient as client } from '../media/client';
@@ -52,7 +52,7 @@ export const useProject = defineStore('project', () => {
 
   /** Proporción del marco en coordenadas normalizadas; sin valor, es libre. */
   const cropRatio = computed(() => {
-    const target = presetSize(preset.value);
+    const target = presetRatio(preset.value);
     return info.value?.video && target && normalizedRatio(info.value.video, target);
   });
   const videoOutput = computed(
@@ -68,7 +68,7 @@ export const useProject = defineStore('project', () => {
   /** Coloca el mayor marco centrado con la proporción del formato. */
   function setPreset(id: string) {
     preset.value = PRESETS.find((option) => option.id === id) ?? PRESETS[0]!;
-    const target = presetSize(preset.value);
+    const target = presetRatio(preset.value);
     crop.value = info.value?.video && target ? centeredCrop(info.value.video, target) : FULL;
   }
 

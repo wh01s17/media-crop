@@ -1,26 +1,34 @@
 [
   {
-    "id": "story", "name": "Stories", "use": "9:16", "width": 1080, "height": 1920,
+    "id": "story", "group": "social", "name": "Stories", "use": "9:16", "width": 1080, "height": 1920,
     "limit": { "seconds": 60, "message": "Instagram divide las historias en clips de 60 s." },
     "source": "https://about.instagram.com/blog/tips-and-tricks/how-to-use-instagram-stories", "verifiedAt": "2026-12-23"
   },
   {
-    "id": "reel", "name": "Reels", "use": "9:16", "width": 1080, "height": 1920,
+    "id": "reel", "group": "social", "name": "Reels", "use": "9:16", "width": 1080, "height": 1920,
     "limit": { "seconds": 180, "message": "Instagram no recomienda a público nuevo los reels de más de 3 minutos." },
     "source": "https://help.instagram.com/225190788256708", "verifiedAt": "2026-12-23"
   },
   {
-    "id": "tiktok", "name": "TikTok", "use": "9:16", "width": 1080, "height": 1920,
+    "id": "tiktok", "group": "social", "name": "TikTok", "use": "9:16", "width": 1080, "height": 1920,
     "limit": { "seconds": 3600, "message": "TikTok admite videos subidos de hasta 60 minutos." },
     "source": "https://www.tiktok.com/support/faq_detail?id=7581821547946580492&category=web_posts", "verifiedAt": "2026-12-23"
   },
   {
-    "id": "short", "name": "Shorts", "use": "9:16", "width": 1080, "height": 1920,
+    "id": "short", "group": "social", "name": "Shorts", "use": "9:16", "width": 1080, "height": 1920,
     "limit": { "seconds": 180, "message": "YouTube solo trata como Short los videos de hasta 3 minutos." },
     "source": "https://support.google.com/youtube/answer/15424877", "verifiedAt": "2026-12-23"
   },
-  { "id": "feed", "name": "Publicación", "use": "4:5", "width": 1080, "height": 1350 },
-  { "id": "square", "name": "Cuadrado", "use": "1:1", "width": 1080, "height": 1080 },
-  { "id": "landscape", "name": "Horizontal", "use": "16:9", "width": 1920, "height": 1080 },
-  { "id": "free", "name": "Libre", "use": "A medida" }
+  { "id": "feed", "group": "social", "name": "Publicación", "use": "4:5", "width": 1080, "height": 1350 },
+  { "id": "square", "group": "social", "name": "Cuadrado", "use": "1:1", "width": 1080, "height": 1080 },
+  { "id": "landscape", "group": "social", "name": "Horizontal", "use": "16:9", "width": 1920, "height": 1080 },
+  { "id": "wide", "group": "classic", "name": "16:9", "use": "Panorámico", "ratio": { "width": 16, "height": 9 } },
+  { "id": "tv", "group": "classic", "name": "4:3", "use": "Televisión", "ratio": { "width": 4, "height": 3 } },
+  { "id": "photo", "group": "classic", "name": "3:2", "use": "Fotografía", "ratio": { "width": 3, "height": 2 } },
+  { "id": "cinema", "group": "classic", "name": "1.85:1", "use": "Cine", "ratio": { "width": 1.85, "height": 1 } },
+  { "id": "scope", "group": "classic", "name": "2.39:1", "use": "Cinemascope", "ratio": { "width": 2.39, "height": 1 } },
+  { "id": "ultrawide", "group": "classic", "name": "21:9", "use": "Ultrapanorámico", "ratio": { "width": 21, "height": 9 } },
+  { "id": "portrait43", "group": "classic", "name": "3:4", "use": "Retrato", "ratio": { "width": 3, "height": 4 } },
+  { "id": "portrait32", "group": "classic", "name": "2:3", "use": "Foto vertical", "ratio": { "width": 2, "height": 3 } },
+  { "id": "free", "group": "classic", "name": "Libre", "use": "A medida" }
 ]

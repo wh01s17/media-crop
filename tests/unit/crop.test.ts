@@ -11,7 +11,7 @@ import {
   videoBitrate,
   type Handle,
 } from '../../src/domain/crop';
-import { PRESETS, presetSize } from '../../src/domain/presets';
+import { PRESETS, presetRatio, presetSize } from '../../src/domain/presets';
 
 const source = { width: 1920, height: 1080 };
 const story = { width: 1080, height: 1920 };
@@ -70,6 +70,22 @@ describe('marco de recorte', () => {
       expect(cropOutput({ x: 0, y: 0, width: 1, height: 1 }, image).size.width).toBeLessThanOrEqual(image.width);
     }
   });
+
+  it.each([source, { width: 1080, height: 1920 }, { width: 640, height: 360 }])(
+    'los formatos clásicos conservan su proporción sin ampliar (%o)',
+    (image) => {
+      const classics = PRESETS.filter(({ ratio }) => ratio);
+      expect(classics.length).toBeGreaterThan(5);
+      for (const preset of classics) {
+        const wanted = presetRatio(preset)!;
+        const { size } = cropOutput(centeredCrop(image, wanted), image, presetSize(preset));
+        expect(size.width).toBeLessThanOrEqual(image.width);
+        expect(size.height).toBeLessThanOrEqual(image.height);
+        // Como mucho se pierden 2 píxeles por lado, al redondear a pares.
+        expect(Math.abs(size.width - (size.height * wanted.width) / wanted.height)).toBeLessThan(6);
+      }
+    },
+  );
 
   it('todos los formatos tienen dimensiones pares y un aviso con fuente', () => {
     for (const preset of PRESETS) {

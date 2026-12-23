@@ -2,13 +2,14 @@
 import { Maximize, Minus, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import { scaleCrop } from '../domain/crop';
-import { PRESETS, type Preset } from '../domain/presets';
+import { PRESET_GROUPS, PRESETS, presetRatio, type Preset } from '../domain/presets';
 import { useProject } from '../stores/project';
 
 const project = useProject();
 
 /** Silueta de la proporción, dentro de un cuadrado de 1 rem. */
-function shape({ width = 1, height = 1 }: Preset) {
+function shape(preset: Preset) {
+  const { width, height } = presetRatio(preset) ?? { width: 1, height: 1 };
   const side = Math.max(width, height);
   return { width: `${width / side}rem`, height: `${height / side}rem` };
 }
@@ -22,11 +23,11 @@ const tooLong = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <fieldset>
-      <legend class="label mb-2">Encuadre</legend>
+    <fieldset v-for="group in PRESET_GROUPS" :key="group.id">
+      <legend class="label mb-2">{{ group.name }}</legend>
       <div class="flex flex-wrap gap-2">
         <label
-          v-for="preset in PRESETS"
+          v-for="preset in PRESETS.filter((option) => option.group === group.id)"
           :key="preset.id"
           class="flex cursor-pointer items-center gap-2.5 rounded-md border border-input px-3 py-2 transition-colors hover:bg-secondary has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
         >
@@ -41,7 +42,7 @@ const tooLong = computed(() => {
           <span class="flex size-4 items-center justify-center" aria-hidden="true">
             <span
               class="rounded-xs border-[1.5px] border-current"
-              :class="{ 'border-dashed': !preset.width }"
+              :class="{ 'border-dashed': !presetRatio(preset) }"
               :style="shape(preset)"
             />
           </span>
