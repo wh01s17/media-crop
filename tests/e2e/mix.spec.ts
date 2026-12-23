@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { media, openFile, probe, useDownloads } from './helpers';
 
 async function exportVideo(page: Page, info: TestInfo) {
@@ -43,7 +43,7 @@ test('mezcla música con el audio del video, con volumen y entrada propios', asy
   await openFile(page, 'horizontal.mp4');
   await addAudio(page, 'musica.flac');
   const music = lane(page, 'musica.flac');
-  await music.getByLabel('Entra en').fill('1');
+  await music.getByLabel('Entra en').fill('2');
   await music.getByLabel('Desde el').fill('2.5');
   await music.getByLabel('Volumen').fill('0.5');
   await lane(page, 'Audio del video').getByLabel('Volumen').fill('0.8');
@@ -99,7 +99,7 @@ test('la vista previa reproduce la música a la vez que el video', async ({ page
   await addAudio(page, 'musica.flac');
   await page.getByLabel('Inicio', { exact: true }).fill('2');
   const music = lane(page, 'musica.flac');
-  await music.getByLabel('Entra en').fill('0.5');
+  await music.getByLabel('Entra en').fill('2.5');
   await music.getByLabel('Volumen').fill('0.4');
   await page.getByRole('button', { name: 'Escuchar el corte' }).click();
   const state = () =>
@@ -124,4 +124,88 @@ test('la vista previa reproduce la música a la vez que el video', async ({ page
   expect((await state()).volume).toBeCloseTo(0.4);
   await page.getByRole('button', { name: 'Pausar' }).click();
   await expect.poll(async () => (await state()).paused).toBe(true);
+});
+
+/** Arrastra desde un punto relativo del elemento, en fracciones del ancho de la tira. */
+async function drag(page: Page, target: Locator, distance: number, grabAt = 0.5) {
+  const width = (await target.locator('xpath=ancestor-or-self::*[@data-testid="lane-strip" or @title][1]').boundingBox())!.width;
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  const [x, y] = [box.x + box.width * grabAt, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + distance * width, y, { steps: 8 });
+  await page.mouse.up();
+}
+
+const seconds = async (field: Locator) => {
+  const [minutes, rest] = (await field.inputValue()).split(':');
+  return Number(minutes) * 60 + Number(rest);
+};
+
+test('la línea de tiempo coloca y recorta la música arrastrando', async ({ page }, info) => {
+  await openFile(page, 'horizontal.mp4');
+  await addAudio(page, 'melodia.flac');
+  const music = lane(page, 'melodia.flac');
+  const [at, from, to] = ['Entra en', 'Desde el', 'Hasta el'].map((name) => music.getByLabel(name)) as [Locator, Locator, Locator];
+  const slider = (name: string) => music.getByRole('slider', { name: `${name} melodia.flac`, exact: true });
+  // Al añadirla ocupa todo el video, aunque la canción sea más larga.
+  const duration = await seconds(to);
+  expect(duration).toBeCloseTo(6, 1);
+
+  // La tira está alineada con la onda del video.
+  const strip = (await music.getByTestId('lane-strip').boundingBox())!;
+  const main = (await page.getByLabel('Línea de tiempo').locator('canvas').boundingBox())!;
+  expect(strip.x).toBeCloseTo(main.x, 0);
+  expect(strip.width).toBeCloseTo(main.width, 0);
+
+  await drag(page, slider('Final de'), -0.5);
+  expect(await seconds(to)).toBeCloseTo(duration / 2, 1);
+  await drag(page, slider('Posición de'), 0.3);
+  expect(await seconds(at)).toBeCloseTo(duration * 0.3, 1);
+  expect(await seconds(from)).toBe(0);
+  await drag(page, slider('Principio de'), 0.1);
+  expect(await seconds(at)).toBeCloseTo(duration * 0.4, 1);
+  expect(await seconds(from)).toBeCloseTo(duration * 0.1, 1);
+  // Se pega al extremo del video.
+  await drag(page, slider('Posición de'), -0.395);
+  expect(await seconds(at)).toBe(0);
+  await slider('Posición de').press('Shift+ArrowRight');
+  await slider('Posición de').press('Shift+ArrowRight');
+  expect(await seconds(at)).toBe(2);
+
+  // La otra mitad de la canción, con otro tono.
+  await drag(page, slider('Parte que suena de'), 0.6, (await seconds(from)) / 20 + 0.05);
+  const [first, last] = [await seconds(from), await seconds(to)];
+  expect(first).toBeCloseTo(12.6, 0);
+  expect(last - first).toBeCloseTo(duration * 0.4, 1);
+
+  // El corte va de 1 a 4 s: la música entra en su segundo 1.
+  const path = await exportVideo(page, info);
+  expect(level(path, 3000, 0.1, 0.9)).toBeLessThan(0.002);
+  expect(level(path, 3000, 1.1, 2.9)).toBeCloseTo(TONE, 2);
+  expect(level(path, 1000, 0.1, 2.9)).toBeLessThan(0.002);
+});
+
+test('el zoom es común y la onda de cada audio se dibuja', async ({ page }) => {
+  await openFile(page, 'horizontal.mp4');
+  await addAudio(page, 'melodia.flac');
+  const music = lane(page, 'melodia.flac');
+  const end = music.getByRole('slider', { name: 'Final de melodia.flac' });
+  await music.getByLabel('Hasta el').fill('1.5');
+  await music.getByLabel('Hasta el').press('Enter');
+  const x = async () => ((await end.boundingBox())!.x);
+  const before = await x();
+  await page.getByRole('button', { name: 'Acercar' }).click();
+  expect(await x()).toBeGreaterThan(before + 100);
+
+  const painted = () =>
+    music.getByTestId('lane-strip').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(Math.round(canvas.width / 10), 0, 1, canvas.height);
+      return data.filter((value, i) => i % 4 === 3 && value > 0).length;
+    });
+  await expect.poll(painted).toBeGreaterThan(4);
+  const loud = await painted();
+  await music.getByLabel('Volumen').fill('0.3');
+  await expect.poll(painted).toBeLessThan(loud);
 });

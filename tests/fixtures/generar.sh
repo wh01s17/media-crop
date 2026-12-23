@@ -36,6 +36,9 @@ ff -f lavfi -i "testsrc2=s=640x360:r=25:d=6" -f lavfi -i "sine=f=440:r=48000:d=6
   -map 0 -map 1 -map 2 -metadata:s:a:0 language=spa -metadata:s:a:1 title=Comentarios \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac dos-audios.mkv
 ff -f lavfi -i "sine=f=2000:r=44100:d=4" -c:a flac musica.flac
+# Cambia de tono a los 10 s, para saber qué parte suena.
+ff -f lavfi -i "sine=f=1000:r=44100:d=10" -f lavfi -i "sine=f=3000:r=44100:d=10" \
+  -filter_complex "[0][1]concat=n=2:v=0:a=1" -c:a flac melodia.flac
 # Más de un minuto, para el aviso de Stories.
 ff -f lavfi -i "testsrc2=s=640x360:r=10:d=65" -f lavfi -i "sine=d=65" -c:a aac -c:v libx264 -preset ultrafast -pix_fmt yuv420p largo.mp4
 node ../dsd.mjs
